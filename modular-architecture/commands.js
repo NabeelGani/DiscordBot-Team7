@@ -4,6 +4,7 @@ import { command as testButtonCommand } from '../commands/test-button.js';
 import { command as testModalCommand } from '../commands/test-modal.js';
 import { command as testSelectCommand } from '../commands/test-select.js';
  import { command as martaCommand } from '../commands/marta.js';
+import { command as elsaCommand } from '../commands/elsa.js';
 
 export const ALL_COMMANDS = [
   testCommand,
@@ -12,4 +13,5 @@ export const ALL_COMMANDS = [
   testModalCommand,
   challengeCommand,
   martaCommand,
+  elsaCommand,
 ];
