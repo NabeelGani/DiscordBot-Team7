@@ -8,12 +8,13 @@
   "engines": {
     "node": ">=18.x"
   },
-  "scripts": {
-    "start": "node modular-architecture/app.js",
-    "register": "node modular-architecture/register-commands.js",
-    "dev": "nodemon modular-architecture/app.js",
-    "test": "node --test"
-  },
+
+"scripts": {
+  "start": "node modular-architecture/app.js",
+  "register": "node modular-architecture/register-commands.js",
+  "dev": "nodemon modular-architecture/app.js",
+  "test": "node --test"
+},
   "dependencies": {
     "discord-interactions": "^4.0.0",
     "dotenv": "^16.0.3",
