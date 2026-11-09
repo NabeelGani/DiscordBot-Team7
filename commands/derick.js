@@ -21,9 +21,15 @@ export function handleCommand() {
       components: [
         {
           type: MessageComponentTypes.TEXT_DISPLAY,
-          content: `hello world ${getRandomEmoji()}`,
+          content: getRandomJoke(),
         },
       ],
     },
   };
 }
+
+function getRandomJoke(){
+    // roll a 1-6 from random number generator
+    // depending on which random number pulls from a different joke and returns that
+}
+
