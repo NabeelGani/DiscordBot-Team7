@@ -9,9 +9,9 @@
     "node": ">=18.x"
   },
   "scripts": {
-    "start": "node orig/app.js",
-    "register": "node orig/register-commands.js",
-    "dev": "nodemon orig/app.js"
+    "start": "node modular-architecture/app.js",
+    "register": "node modular-architecture/register-commands.js",
+    "dev": "nodemon modular-architecture/app.js"
   },
   "dependencies": {
     "discord-interactions": "^4.0.0",
