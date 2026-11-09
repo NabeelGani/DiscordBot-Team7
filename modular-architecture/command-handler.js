@@ -4,6 +4,7 @@ import { command as testButton, handleCommand as handleTestButton } from '../com
 import { command as testModal, handleCommand as handleTestModal } from '../commands/test-modal.js';
 import { command as testSelect, handleCommand as handleTestSelect } from '../commands/test-select.js';
 import { command as marta, handleCommand as handleMarta } from '../commands/marta.js';
+import { command as elsa, handleCommand as handleElsa } from '../commands/elsa.js';
 
 const commandHandlers = {
   [test.name]: handleTest,
@@ -12,6 +13,7 @@ const commandHandlers = {
   [testModal.name]: handleTestModal,
   [challenge.name]: handleChallenge,
   [marta.name]: handleMarta,
+  [elsa.name]: handleElsa,
 };
 
 /**
