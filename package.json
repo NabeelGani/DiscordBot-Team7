@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "node orig/app.js",
-    "register": "node orig/register-commands.js",
+    "register": "node modular-architecture/register-commands.js",
     "dev": "nodemon orig/app.js"
   },
   "dependencies": {

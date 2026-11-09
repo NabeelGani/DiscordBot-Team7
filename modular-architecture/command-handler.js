@@ -1,8 +1,10 @@
+
 import { command as challenge, handleCommand as handleChallenge } from '../commands/challenge.js';
 import { command as test, handleCommand as handleTest } from '../commands/test.js';
 import { command as testButton, handleCommand as handleTestButton } from '../commands/test-button.js';
 import { command as testModal, handleCommand as handleTestModal } from '../commands/test-modal.js';
 import { command as testSelect, handleCommand as handleTestSelect } from '../commands/test-select.js';
+import { command as welcome, handleCommand as handleWelcome } from '../commands/welcome.js';
 
 const commandHandlers = {
   [test.name]: handleTest,
@@ -10,6 +12,7 @@ const commandHandlers = {
   [testSelect.name]: handleTestSelect,
   [testModal.name]: handleTestModal,
   [challenge.name]: handleChallenge,
+  [welcome.name]: handleWelcome,
 };
 
 /**
