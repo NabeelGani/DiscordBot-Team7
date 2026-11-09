@@ -28,8 +28,17 @@ export function handleCommand() {
   };
 }
 
-function getRandomJoke(){
-    // roll a 1-6 from random number generator
-    // depending on which random number pulls from a different joke and returns that
-}
+function getRandomJoke() {
+  const jokes = [
+    'Why did the scarecrow win an award? Because he was outstanding in his field.',
+    'Why do programmers prefer dark mode? Because light attracts bugs.',
+    'What do you call fake spaghetti? An impasta.',
+    'Why did the bicycle fall over? It was two-tired.',
+    'What do you call a bear with no teeth? A gummy bear.',
+    'Why did the math book look sad? It had too many problems.',
+    'Why did the chicken cross the road? To get to the other side!'
+  ];
 
+  const randomIndex = Math.floor(Math.random() * jokes.length);
+  return jokes[randomIndex];
+}
