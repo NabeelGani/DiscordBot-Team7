@@ -4,7 +4,7 @@ import { command as testButtonCommand } from '../commands/test-button.js';
 import { command as testModalCommand } from '../commands/test-modal.js';
 import { command as testSelectCommand } from '../commands/test-select.js';
 import { command as nabeelCommand } from '../commands/nabeel.js';
-import { command as welcomeCommand } from '../commands/welcome.js';
+import { command as welcomeCommand } from '../commands/lekhana.js';
 import { command as martaCommand } from '../commands/marta.js';
 import { command as elsaCommand } from '../commands/elsa.js';
 import { command as derickCommand } from '../commands/derick.js';
