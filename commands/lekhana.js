@@ -6,7 +6,7 @@ import {
 } from 'discord-interactions';
 
 export const command = {
-  name: 'welcome',
+  name: 'lekhana',
   description: 'Send a friendly welcome message',
   type: 1,
   integration_types: [0, 1],
