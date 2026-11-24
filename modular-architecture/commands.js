@@ -8,6 +8,7 @@ import { command as welcomeCommand } from '../commands/lekhana.js';
 import { command as martaCommand } from '../commands/marta.js';
 import { command as elsaCommand } from '../commands/elsa.js';
 import { command as derickCommand } from '../commands/derick.js';
+import { command as rouletteCommand } from '../commands/roulette.js';
 
 export const ALL_COMMANDS = [
   testCommand,
@@ -20,4 +21,5 @@ export const ALL_COMMANDS = [
   martaCommand,
   elsaCommand,
   derickCommand,
+  rouletteCommand,
 ];
