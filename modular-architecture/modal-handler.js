@@ -2,9 +2,14 @@ import {
   handleModalSubmit as handleTestModalSubmit,
   TEST_MODAL_ID,
 } from '../commands/test-modal.js';
+import {
+  handleModalSubmit as handleWaterModalSubmit,
+  WATER_MODAL_ID,
+} from '../commands/water.js';
 
 const modalHandlers = {
   [TEST_MODAL_ID]: handleTestModalSubmit,
+  [WATER_MODAL_ID]: handleWaterModalSubmit,
 };
 
 /**

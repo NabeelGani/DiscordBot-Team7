@@ -1,3 +1,5 @@
+import { command as nabeelCommand } from '../commands/nabeel.js';
+
 const TEST_COMMAND = {
   name: 'test',
   description: 'Basic command',
@@ -55,4 +57,5 @@ export const ALL_COMMANDS = [
   TEST_BUTTON_COMMAND,
   TEST_MODAL_COMMAND,
   CHALLENGE_COMMAND,
+  nabeelCommand,
 ];
