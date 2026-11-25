@@ -17,6 +17,10 @@ import {
   ROULETTE_SELECT_PREFIX,
   handleComponent as handleRouletteComponent,
 } from '../commands/roulette.js';
+import {
+  WATER_CANCEL_PREFIX,
+  handleComponent as handleWaterComponent,
+} from '../commands/water.js';
 
 // Create a Map to quickly get our handler by ID
 const componentHandlers = {
@@ -26,6 +30,7 @@ const componentHandlers = {
   [SELECT_CHOICE_PREFIX]: handleChallengeComponent,
   [ROULETTE_BUTTON_PREFIX]: handleRouletteComponent,
   [ROULETTE_SELECT_PREFIX]: handleRouletteComponent,
+  [WATER_CANCEL_PREFIX]: handleWaterComponent,
 };
 
 // Looks up handlers by matching IDs that match exactly or that startWith the key
