@@ -15,12 +15,26 @@ const modalHandlers = {
 /**
  * Uses the modal custom ID to look up its handler directly.
  */
-export function handleModalSubmit(req, res) {
+export async function handleModalSubmit(req, res) {
   const modalId = req.body.data.custom_id;
   const modalHandler = modalHandlers[modalId];
 
   if (modalHandler) {
-    return res.send(modalHandler(req));
+    const result = modalHandler(req);
+
+    if (result.afterResponse) {
+      res.send(result.response);
+
+      try {
+        await result.afterResponse();
+      } catch (err) {
+        console.error('Error completing modal submission:', err);
+      }
+
+      return;
+    }
+
+    return res.send(result);
   }
 
   console.error(`unknown modal: ${modalId}`);

@@ -34,11 +34,32 @@ function cancelButton(reminderId) {
       {
         type: MessageComponentTypes.BUTTON,
         custom_id: `${WATER_CANCEL_PREFIX}${reminderId}`,
-        label: 'Cancel water reminders',
+        label: 'Stop reminders',
         style: ButtonStyleTypes.DANGER,
       },
     ],
   };
+}
+
+function waterEmbed(title, description) {
+  return {
+    title,
+    description,
+    color: 0x3498db,
+  };
+}
+
+async function updateOriginalResponse(req, data) {
+  const { application_id: applicationId, token } = req.body;
+
+  if (!applicationId || !token) {
+    throw new Error('Missing interaction application ID or token.');
+  }
+
+  return DiscordRequest(`webhooks/${applicationId}/${token}/messages/@original`, {
+    method: 'PATCH',
+    body: data,
+  });
 }
 
 export function handleCommand() {
@@ -95,38 +116,66 @@ export function handleModalSubmit(req) {
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
       data: {
         flags: InteractionResponseFlags.EPHEMERAL,
-        content: 'I could not find a channel to send your water reminders in.',
+        content: 'Use `/water` in a server channel so I know where to post reminders.',
+      },
+    };
+  }
+
+  if (!userId) {
+    return {
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: {
+        flags: InteractionResponseFlags.EPHEMERAL,
+        content: 'I could not identify your Discord account, so I could not start reminders.',
       },
     };
   }
 
   const reminderId = randomUUID();
   const intervalMs = intervalMinutes * 60 * 1000;
-  const timer = setInterval(() => {
-    if (!activeReminders.has(reminderId)) return;
-
-    DiscordRequest(`channels/${channelId}/messages`, {
-      method: 'POST',
-      body: {
-        content: `💧 <@${userId}>, take a moment to drink some water!`,
-        components: [cancelButton(reminderId)],
-        allowed_mentions: { users: [userId] },
-      },
-    }).catch((error) => {
-      console.error(`Failed to send water reminder for ${userId}:`, error);
-      clearInterval(timer);
-      activeReminders.delete(reminderId);
-    });
-  }, intervalMs);
-
-  activeReminders.set(reminderId, { userId, timer });
-
   return {
-    type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-    data: {
-      flags: InteractionResponseFlags.EPHEMERAL,
-      content: `I’ll remind you to drink water every **${intervalMinutes} minute${intervalMinutes === 1 ? '' : 's'}**. You can cancel the reminders from this message or any reminder.`,
-      components: [cancelButton(reminderId)],
+    response: {
+      type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
+      data: { flags: InteractionResponseFlags.EPHEMERAL },
+    },
+    afterResponse: async () => {
+      const timer = setInterval(async () => {
+        if (!activeReminders.has(reminderId)) return;
+
+        try {
+          await DiscordRequest(`channels/${channelId}/messages`, {
+            method: 'POST',
+            body: {
+              content: `<@${userId}>`,
+              embeds: [
+                waterEmbed('Time to hydrate', 'Take a moment to drink some water.'),
+              ],
+              components: [cancelButton(reminderId)],
+              allowed_mentions: { users: [userId] },
+            },
+          });
+        } catch (error) {
+          console.error(`Failed to send water reminder to ${userId}:`, error);
+          clearInterval(timer);
+          activeReminders.delete(reminderId);
+        }
+      }, intervalMs);
+
+      activeReminders.set(reminderId, { userId, timer });
+
+      try {
+        await updateOriginalResponse(req, {
+          embeds: [
+            waterEmbed(
+              'Water reminders are on',
+              `I’ll post a reminder in this channel every **${intervalMinutes} minute${intervalMinutes === 1 ? '' : 's'}**.`,
+            ),
+          ],
+          components: [cancelButton(reminderId)],
+        });
+      } catch (error) {
+        console.error(`Failed to confirm water reminders for ${userId}:`, error);
+      }
     },
   };
 }
@@ -157,7 +206,7 @@ export function handleComponent(componentId, req) {
     response: {
       type: InteractionResponseType.UPDATE_MESSAGE,
       data: {
-        content: 'Your water reminders have been canceled.',
+        embeds: [waterEmbed('Water reminders stopped', 'You will not receive any more reminders.')],
         components: [],
       },
     },
