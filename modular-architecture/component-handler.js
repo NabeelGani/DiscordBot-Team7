@@ -12,6 +12,10 @@ import {
   handleComponent as handleTestSelectComponent,
   SELECT_COMPONENT_ID,
 } from '../commands/test-select.js';
+import {
+  FLASHCARDS_COMPONENT_PREFIX,
+  handleComponent as handleFlashcardsComponent,
+} from '../commands/flashcards.js';
 
 // Create a Map to quickly get our handler by ID
 const componentHandlers = {
@@ -19,6 +23,7 @@ const componentHandlers = {
   [SELECT_COMPONENT_ID]: handleTestSelectComponent,
   [ACCEPT_BUTTON_PREFIX]: handleChallengeComponent,
   [SELECT_CHOICE_PREFIX]: handleChallengeComponent,
+  [FLASHCARDS_COMPONENT_PREFIX]: handleFlashcardsComponent,
 };
 
 // Looks up handlers by matching IDs that match exactly or that startWith the key
