@@ -9,12 +9,11 @@ import {
 
 export const FLASHCARDS_COMPONENT_PREFIX = 'flashcards:';
 
-// Stores each generated deck while the bot is running.
 const decks = new Map();
 
 export const command = {
   name: 'flashcards',
-  description: 'Create flashcards from your study notes without AI',
+  description: 'Generate flashcards from a study topic',
   type: 1,
   integration_types: [0, 1],
   contexts: [0, 1, 2],
@@ -25,13 +24,6 @@ export const command = {
       description: 'The topic you want to study',
       required: true,
       max_length: 200,
-    },
-    {
-      type: 3,
-      name: 'notes',
-      description: 'Five question | answer pairs, one per line',
-      required: true,
-      max_length: 2000,
     },
   ],
 };
@@ -46,7 +38,8 @@ function createFlashcard(sessionId, index, revealed = false) {
       components: [
         {
           type: MessageComponentTypes.TEXT_DISPLAY,
-          content: 'Sorry, this flashcard deck is no longer available. Run `/flashcards` again.',
+          content:
+            'This flashcard deck is no longer available. Run `/flashcards` again.',
         },
       ],
     };
@@ -74,7 +67,8 @@ function createFlashcard(sessionId, index, revealed = false) {
   if (!revealed) {
     buttons.push({
       type: MessageComponentTypes.BUTTON,
-      custom_id: `${FLASHCARDS_COMPONENT_PREFIX}reveal:${sessionId}:${index}`,
+      custom_id:
+        `${FLASHCARDS_COMPONENT_PREFIX}reveal:${sessionId}:${index}`,
       label: 'Reveal Answer',
       style: ButtonStyleTypes.PRIMARY,
     });
@@ -82,7 +76,8 @@ function createFlashcard(sessionId, index, revealed = false) {
 
   buttons.push({
     type: MessageComponentTypes.BUTTON,
-    custom_id: `${FLASHCARDS_COMPONENT_PREFIX}next:${sessionId}:${index}`,
+    custom_id:
+      `${FLASHCARDS_COMPONENT_PREFIX}next:${sessionId}:${index}`,
     label: index === deck.cards.length - 1 ? 'Start Again' : 'Next Card',
     style: ButtonStyleTypes.SUCCESS,
   });
@@ -98,33 +93,132 @@ function createFlashcard(sessionId, index, revealed = false) {
   };
 }
 
-function generateCards(topic, notes) {
-  const cards = notes
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const separator = line.indexOf('|');
+// Get a relevant article from Wikipedia. No API key or package is required.
+async function getTopicFacts(topic) {
+  const searchUrl = new URL('https://en.wikipedia.org/w/api.php');
 
-      if (separator === -1) return null;
+  searchUrl.search = new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    list: 'search',
+    srsearch: topic,
+    srlimit: '1',
+  });
 
-      return {
-        question: line.slice(0, separator).trim(),
-        answer: line.slice(separator + 1).trim(),
-      };
-    });
+  const searchResponse = await fetch(searchUrl, {
+    headers: { 'User-Agent': 'Team7Flashcards/1.0' },
+    signal: AbortSignal.timeout(10000),
+  });
 
-  if (
-    cards.length !== 5 ||
-    cards.some(
-      (card) =>
-        !card ||
-        !card.question ||
-        !card.answer
-    )
-  ) {
+  if (!searchResponse.ok) {
+    throw new Error('Could not retrieve topic information. Try again later.');
+  }
+
+  const searchData = await searchResponse.json();
+  const article = searchData.query?.search?.[0];
+
+  if (!article) {
     throw new Error(
-      'Please provide exactly five question | answer pairs, one per line.'
+      'No suitable Wikipedia article was found. Try another topic.'
+    );
+  }
+
+  const factsUrl = new URL('https://en.wikipedia.org/w/api.php');
+
+  factsUrl.search = new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    prop: 'extracts',
+    explaintext: '1',
+    exsentences: '15',
+    pageids: String(article.pageid),
+  });
+
+  const factsResponse = await fetch(factsUrl, {
+    headers: { 'User-Agent': 'Team7Flashcards/1.0' },
+    signal: AbortSignal.timeout(10000),
+  });
+
+  if (!factsResponse.ok) {
+    throw new Error('Could not retrieve article facts. Try again later.');
+  }
+
+  const factsData = await factsResponse.json();
+  const page = factsData.query?.pages?.[article.pageid];
+  const extract = page?.extract ?? '';
+
+  const sentences = extract
+    .replace(/\s+/g, ' ')
+    .match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [];
+
+  return sentences
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length >= 45 && sentence.length <= 400);
+}
+
+// Turn factual sentences into fill-in-the-blank flashcards.
+function generateCards(topic, sentences) {
+  const stopWords = new Set([
+    'about', 'after', 'again', 'also', 'among', 'another', 'because',
+    'been', 'being', 'between', 'both', 'could', 'does', 'during',
+    'each', 'from', 'have', 'into', 'its', 'more', 'most', 'other',
+    'over', 'same', 'some', 'such', 'than', 'that', 'their', 'them',
+    'then', 'there', 'these', 'they', 'this', 'those', 'through',
+    'under', 'very', 'were', 'which', 'while', 'with', 'would',
+    'where', 'when', 'what', 'whose', 'will', 'often', 'known',
+    'used', 'made', 'many', 'much', 'only', 'area', 'based',
+    'first', 'second', 'three', 'however', 'including',
+  ]);
+
+  const topicWords = new Set(
+    topic.toLowerCase().match(/[a-z]+/g) ?? []
+  );
+
+  const cards = [];
+  const usedAnswers = new Set();
+
+  for (const sentence of sentences) {
+    if (cards.length === 5) break;
+
+    const matches = [...sentence.matchAll(/\b[A-Za-z][A-Za-z'-]{4,}\b/g)];
+
+    const candidates = matches
+      .filter((match) => {
+        const word = match[0];
+        const lower = word.toLowerCase();
+
+        return (
+          !stopWords.has(lower) &&
+          !topicWords.has(lower) &&
+          !usedAnswers.has(lower) &&
+          !/^[A-Z]+$/.test(word)
+        );
+      })
+      .sort((a, b) => {
+        const score = (match) =>
+          match[0].length +
+          (/^[A-Z]/.test(match[0]) ? 3 : 0);
+
+        return score(b) - score(a);
+      });
+
+    const chosen = candidates[0];
+
+    if (!chosen) continue;
+
+    const answer = chosen[0];
+    const question =
+      sentence.slice(0, chosen.index) +
+      '________' +
+      sentence.slice(chosen.index + answer.length);
+
+    cards.push({ question, answer });
+    usedAnswers.add(answer.toLowerCase());
+  }
+
+  if (cards.length < 3) {
+    throw new Error(
+      'Not enough suitable facts were found to create flashcards. Try a more specific topic.'
     );
   }
 
@@ -138,9 +232,7 @@ async function editOriginalResponse(req, data) {
 
   const response = await fetch(url, {
     method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
 
@@ -158,22 +250,17 @@ export function handleCommand(req) {
     .find((option) => option.name === 'topic')
     ?.value?.trim();
 
-  const notes = options
-    .find((option) => option.name === 'notes')
-    ?.value?.trim();
-
-  if (!topic || !notes) {
+  if (!topic) {
     return {
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-      data: {
-        content: 'Please provide both a topic and your study notes.',
-      },
+      data: { content: 'Please enter a topic to study.' },
     };
   }
 
   setTimeout(async () => {
     try {
-      const cards = generateCards(topic, notes);
+      const sentences = await getTopicFacts(topic);
+      const cards = generateCards(topic, sentences);
       const sessionId = randomUUID();
 
       decks.set(sessionId, { topic, cards });
@@ -188,11 +275,13 @@ export function handleCommand(req) {
       try {
         await editOriginalResponse(req, {
           content:
-            'Please provide exactly five question | answer pairs, one per line.',
+            error.message ||
+            'Could not generate flashcards. Please try again.',
           components: [],
+          flags: 0,
         });
       } catch (editError) {
-        console.error('Could not send flashcard error message:', editError);
+        console.error('Could not send flashcard error:', editError);
       }
     }
   }, 0);
@@ -241,3 +330,4 @@ export function handleComponent(componentId) {
 
   return null;
 }
+
