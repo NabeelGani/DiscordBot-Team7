@@ -1,5 +1,4 @@
 
-import OpenAI from 'openai';
 import { randomUUID } from 'node:crypto';
 import {
   ButtonStyleTypes,
@@ -10,16 +9,11 @@ import {
 
 export const FLASHCARDS_COMPONENT_PREFIX = 'flashcards:';
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
-
-// Stores each generated deck while the bot is running.
 const decks = new Map();
 
 export const command = {
   name: 'flashcards',
-  description: 'Generate flashcards on any topic using AI',
+  description: 'Generate flashcards from a study topic',
   type: 1,
   integration_types: [0, 1],
   contexts: [0, 1, 2],
@@ -44,7 +38,8 @@ function createFlashcard(sessionId, index, revealed = false) {
       components: [
         {
           type: MessageComponentTypes.TEXT_DISPLAY,
-          content: 'Sorry, this flashcard deck is no longer available. Run `/flashcards` again.',
+          content:
+            'This flashcard deck is no longer available. Run `/flashcards` again.',
         },
       ],
     };
@@ -72,7 +67,8 @@ function createFlashcard(sessionId, index, revealed = false) {
   if (!revealed) {
     buttons.push({
       type: MessageComponentTypes.BUTTON,
-      custom_id: `${FLASHCARDS_COMPONENT_PREFIX}reveal:${sessionId}:${index}`,
+      custom_id:
+        `${FLASHCARDS_COMPONENT_PREFIX}reveal:${sessionId}:${index}`,
       label: 'Reveal Answer',
       style: ButtonStyleTypes.PRIMARY,
     });
@@ -80,7 +76,8 @@ function createFlashcard(sessionId, index, revealed = false) {
 
   buttons.push({
     type: MessageComponentTypes.BUTTON,
-    custom_id: `${FLASHCARDS_COMPONENT_PREFIX}next:${sessionId}:${index}`,
+    custom_id:
+      `${FLASHCARDS_COMPONENT_PREFIX}next:${sessionId}:${index}`,
     label: index === deck.cards.length - 1 ? 'Start Again' : 'Next Card',
     style: ButtonStyleTypes.SUCCESS,
   });
@@ -96,49 +93,136 @@ function createFlashcard(sessionId, index, revealed = false) {
   };
 }
 
-async function generateCards(topic) {
-  const result = await openai.chat.completions.create({
-    model: 'gpt-4o-mini',
-    response_format: { type: 'json_object' },
-    messages: [
-      {
-        role: 'system',
-        content:
-          'Create exactly five accurate study flashcards for the requested topic. ' +
-          'Use clear, beginner-friendly language. Return a JSON object with a "cards" ' +
-          'array. Every item must have a "question" string and an "answer" string. ' +
-          'Keep each question and answer concise.',
-      },
-      {
-        role: 'user',
-        content: `Create five study flashcards about: ${topic}`,
-      },
-    ],
+// Get a relevant article from Wikipedia. No API key or package is required.
+async function getTopicFacts(topic) {
+  const searchUrl = new URL('https://en.wikipedia.org/w/api.php');
+
+  searchUrl.search = new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    list: 'search',
+    srsearch: topic,
+    srlimit: '1',
   });
 
-  const text = result.choices[0]?.message?.content;
+  const searchResponse = await fetch(searchUrl, {
+    headers: { 'User-Agent': 'Team7Flashcards/1.0' },
+    signal: AbortSignal.timeout(10000),
+  });
 
-  if (!text) {
-    throw new Error('The AI returned an empty response.');
+  if (!searchResponse.ok) {
+    throw new Error('Could not retrieve topic information. Try again later.');
   }
 
-  const parsed = JSON.parse(text);
+  const searchData = await searchResponse.json();
+  const article = searchData.query?.search?.[0];
 
-  if (
-    !Array.isArray(parsed.cards) ||
-    parsed.cards.length !== 5 ||
-    !parsed.cards.every(
-      (card) =>
-        typeof card.question === 'string' &&
-        typeof card.answer === 'string' &&
-        card.question.trim() &&
-        card.answer.trim()
-    )
-  ) {
-    throw new Error('The AI returned flashcards in an unexpected format.');
+  if (!article) {
+    throw new Error(
+      'No suitable Wikipedia article was found. Try another topic.'
+    );
   }
 
-  return parsed.cards;
+  const factsUrl = new URL('https://en.wikipedia.org/w/api.php');
+
+  factsUrl.search = new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    prop: 'extracts',
+    explaintext: '1',
+    exsentences: '15',
+    pageids: String(article.pageid),
+  });
+
+  const factsResponse = await fetch(factsUrl, {
+    headers: { 'User-Agent': 'Team7Flashcards/1.0' },
+    signal: AbortSignal.timeout(10000),
+  });
+
+  if (!factsResponse.ok) {
+    throw new Error('Could not retrieve article facts. Try again later.');
+  }
+
+  const factsData = await factsResponse.json();
+  const page = factsData.query?.pages?.[article.pageid];
+  const extract = page?.extract ?? '';
+
+  const sentences = extract
+    .replace(/\s+/g, ' ')
+    .match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [];
+
+  return sentences
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length >= 45 && sentence.length <= 400);
+}
+
+// Turn factual sentences into fill-in-the-blank flashcards.
+function generateCards(topic, sentences) {
+  const stopWords = new Set([
+    'about', 'after', 'again', 'also', 'among', 'another', 'because',
+    'been', 'being', 'between', 'both', 'could', 'does', 'during',
+    'each', 'from', 'have', 'into', 'its', 'more', 'most', 'other',
+    'over', 'same', 'some', 'such', 'than', 'that', 'their', 'them',
+    'then', 'there', 'these', 'they', 'this', 'those', 'through',
+    'under', 'very', 'were', 'which', 'while', 'with', 'would',
+    'where', 'when', 'what', 'whose', 'will', 'often', 'known',
+    'used', 'made', 'many', 'much', 'only', 'area', 'based',
+    'first', 'second', 'three', 'however', 'including',
+  ]);
+
+  const topicWords = new Set(
+    topic.toLowerCase().match(/[a-z]+/g) ?? []
+  );
+
+  const cards = [];
+  const usedAnswers = new Set();
+
+  for (const sentence of sentences) {
+    if (cards.length === 5) break;
+
+    const matches = [...sentence.matchAll(/\b[A-Za-z][A-Za-z'-]{4,}\b/g)];
+
+    const candidates = matches
+      .filter((match) => {
+        const word = match[0];
+        const lower = word.toLowerCase();
+
+        return (
+          !stopWords.has(lower) &&
+          !topicWords.has(lower) &&
+          !usedAnswers.has(lower) &&
+          !/^[A-Z]+$/.test(word)
+        );
+      })
+      .sort((a, b) => {
+        const score = (match) =>
+          match[0].length +
+          (/^[A-Z]/.test(match[0]) ? 3 : 0);
+
+        return score(b) - score(a);
+      });
+
+    const chosen = candidates[0];
+
+    if (!chosen) continue;
+
+    const answer = chosen[0];
+    const question =
+      sentence.slice(0, chosen.index) +
+      '________' +
+      sentence.slice(chosen.index + answer.length);
+
+    cards.push({ question, answer });
+    usedAnswers.add(answer.toLowerCase());
+  }
+
+  if (cards.length < 3) {
+    throw new Error(
+      'Not enough suitable facts were found to create flashcards. Try a more specific topic.'
+    );
+  }
+
+  return cards;
 }
 
 async function editOriginalResponse(req, data) {
@@ -148,9 +232,7 @@ async function editOriginalResponse(req, data) {
 
   const response = await fetch(url, {
     method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
 
@@ -162,21 +244,23 @@ async function editOriginalResponse(req, data) {
 }
 
 export function handleCommand(req) {
-  const topic = req.body.data.options?.find(
-    (option) => option.name === 'topic'
-  )?.value?.trim();
+  const options = req.body.data.options ?? [];
+
+  const topic = options
+    .find((option) => option.name === 'topic')
+    ?.value?.trim();
 
   if (!topic) {
     return {
       type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-      data: { content: 'Please provide a topic for your flashcards.' },
+      data: { content: 'Please enter a topic to study.' },
     };
   }
 
-  // Acknowledge Discord immediately, before calling the AI.
   setTimeout(async () => {
     try {
-      const cards = await generateCards(topic);
+      const sentences = await getTopicFacts(topic);
+      const cards = generateCards(topic, sentences);
       const sessionId = randomUUID();
 
       decks.set(sessionId, { topic, cards });
@@ -191,12 +275,13 @@ export function handleCommand(req) {
       try {
         await editOriginalResponse(req, {
           content:
-            'Sorry, I could not generate flashcards for that topic. ' +
-            'Please try again. Check the bot logs if the problem continues.',
+            error.message ||
+            'Could not generate flashcards. Please try again.',
           components: [],
+          flags: 0,
         });
       } catch (editError) {
-        console.error('Could not send flashcard error message:', editError);
+        console.error('Could not send flashcard error:', editError);
       }
     }
   }, 0);
@@ -245,3 +330,4 @@ export function handleComponent(componentId) {
 
   return null;
 }
+
