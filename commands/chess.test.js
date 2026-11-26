@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { InteractionResponseFlags, InteractionResponseType } from 'discord-interactions';
+import { ALL_COMMANDS } from '../modular-architecture/commands.js';
+import { command, handleCommand } from './chess.js';
+
+function commandRequest(move, userId = 'chess-test-user') {
+  return {
+    body: {
+      member: { user: { id: userId } },
+      data: {
+        options: move ? [{ name: 'move', value: move }] : [],
+      },
+    },
+  };
+}
+
+test('chess is registered and starts a board against the computer', () => {
+  assert.ok(ALL_COMMANDS.some((registeredCommand) => registeredCommand.name === 'chess'));
+  assert.equal(command.name, 'chess');
+
+  const response = handleCommand(commandRequest());
+
+  assert.equal(response.type, InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE);
+  assert.match(response.data.content, /new game started/);
+  assert.match(response.data.content, /♜ ♞ ♝ ♛ ♚ ♝ ♞ ♜/);
+  assert.match(response.data.content, /\/chess move:e2e4/);
+});
+
+test('chess rejects illegal moves without advancing the game', () => {
+  const userId = 'chess-illegal-move-user';
+  handleCommand(commandRequest(undefined, userId));
+
+  const illegalMove = handleCommand(commandRequest('e2e5', userId));
+  assert.equal(illegalMove.data.flags, InteractionResponseFlags.EPHEMERAL);
+  assert.match(illegalMove.data.content, /not a legal move/);
+  assert.match(illegalMove.data.content, /Your turn \(White\)/);
+
+  const legalMove = handleCommand(commandRequest('e2e4', userId));
+  assert.equal(legalMove.type, InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE);
+  assert.match(legalMove.data.content, /Last move: \*\*You: e2e4 \| Computer: [a-h][1-8][a-h][1-8]/);
+});
