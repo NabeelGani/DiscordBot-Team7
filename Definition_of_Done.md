@@ -1,5 +1,5 @@
 Group 7 Definition of Done:
-- Finished task has been validated by another team member
-- Task fulfils all stated design requirements
-- Task follows functionality requirenments
-- 
+- [] Finished task has been validated by another team member
+- [] Task follows functionality requirenments
+- [] Code has been tested via npm test and has no errors
+- [] Code has been merged into main branch
