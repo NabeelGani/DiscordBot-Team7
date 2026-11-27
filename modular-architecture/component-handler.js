@@ -12,10 +12,6 @@ import {
   handleComponent as handleTestSelectComponent,
   SELECT_COMPONENT_ID,
 } from '../commands/test-select.js';
-import {
-  FLASHCARDS_COMPONENT_PREFIX,
-  handleComponent as handleFlashcardsComponent,
-} from '../commands/flashcards.js';
 
 import {
   ROULETTE_BUTTON_PREFIX,
@@ -37,7 +33,6 @@ const componentHandlers = {
   [SELECT_COMPONENT_ID]: handleTestSelectComponent,
   [ACCEPT_BUTTON_PREFIX]: handleChallengeComponent,
   [SELECT_CHOICE_PREFIX]: handleChallengeComponent,
-  [FLASHCARDS_COMPONENT_PREFIX]: handleFlashcardsComponent,
   [ROULETTE_BUTTON_PREFIX]: handleRouletteComponent,
   [ROULETTE_JOIN_PREFIX]: handleRouletteComponent,
   [ROULETTE_PLAYERS_PREFIX]: handleRouletteComponent,
