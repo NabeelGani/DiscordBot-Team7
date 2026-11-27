@@ -7,10 +7,13 @@ import {
 
 export const ROULETTE_BUTTON_PREFIX = 'roulette_shoot_';
 export const ROULETTE_SELECT_PREFIX = 'roulette_bullets_';
+export const ROULETTE_PLAYERS_PREFIX = 'roulette_players_';
+export const ROULETTE_JOIN_PREFIX = 'roulette_join_';
+export const ROULETTE_START_PREFIX = 'roulette_start_';
 
 export const command = {
   name: 'roulette',
-  description: 'Play a seven-chamber game of roulette',
+  description: 'Play multiplayer seven-chamber roulette',
   type: 1,
   integration_types: [0, 1],
   contexts: [0, 1, 2],
@@ -18,6 +21,7 @@ export const command = {
 
 const activeGames = new Map();
 const pendingGames = new Map();
+const lobbyGames = new Map();
 
 function getUserId(req) {
   return req.body.member?.user?.id || req.body.user?.id;
@@ -45,10 +49,69 @@ function shootButton(gameId) {
   };
 }
 
+function playerCountSelect(gameId) {
+  return {
+    type: MessageComponentTypes.ACTION_ROW,
+    components: [
+      {
+        type: MessageComponentTypes.STRING_SELECT,
+        custom_id: `${ROULETTE_PLAYERS_PREFIX}${gameId}`,
+        options: [0, 1, 2, 3, 4, 5, 6].map((count) => ({
+          label: String(count),
+          value: String(count),
+          description: `${count} additional player${count === 1 ? '' : 's'} can join`,
+        })),
+      },
+    ],
+  };
+}
+
+function lobbyComponents(gameId, lobby) {
+  const buttons = [];
+  if (lobby.maxJoiners > 0) {
+    buttons.push({
+      type: MessageComponentTypes.BUTTON,
+      custom_id: `${ROULETTE_JOIN_PREFIX}${gameId}`,
+      label: 'Join',
+      style: ButtonStyleTypes.PRIMARY,
+      disabled: lobby.players.length >= lobby.maxJoiners + 1,
+    });
+  }
+  buttons.push({
+    type: MessageComponentTypes.BUTTON,
+    custom_id: `${ROULETTE_START_PREFIX}${gameId}`,
+    label: 'Start game',
+    style: ButtonStyleTypes.SUCCESS,
+  });
+
+  return [
+    {
+      type: MessageComponentTypes.TEXT_DISPLAY,
+      content: `<@${lobby.playerId}> opened a roulette game with **${lobby.bulletCount}** bullet${lobby.bulletCount === 1 ? '' : 's'}. **${lobby.players.length}/${lobby.maxJoiners + 1}** player${lobby.players.length === 1 ? '' : 's'} joined: ${lobby.players.map((id) => `<@${id}>`).join(', ')}.\nThe host can start the game at any time.`,
+    },
+    {
+      type: MessageComponentTypes.ACTION_ROW,
+      components: buttons,
+    },
+  ];
+}
+
+function ephemeralMessage(content) {
+  return {
+    response: {
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: {
+        flags: InteractionResponseFlags.IS_COMPONENTS_V2 | InteractionResponseFlags.EPHEMERAL,
+        components: [{ type: MessageComponentTypes.TEXT_DISPLAY, content }],
+      },
+    },
+  };
+}
+
 export function handleCommand(req) {
   const gameId = req.body.id;
   const playerId = getUserId(req);
-  pendingGames.set(gameId, playerId);
+  pendingGames.set(gameId, { playerId });
 
   return {
     type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
@@ -82,47 +145,17 @@ export function handleComponent(componentId, req) {
   if (componentId.startsWith(ROULETTE_SELECT_PREFIX)) {
     const gameId = componentId.slice(ROULETTE_SELECT_PREFIX.length);
     const playerId = getUserId(req);
-    if (pendingGames.get(gameId) !== playerId) {
-      return {
-        response: {
-          type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-          data: {
-            flags: InteractionResponseFlags.IS_COMPONENTS_V2 | InteractionResponseFlags.EPHEMERAL,
-            components: [
-              {
-                type: MessageComponentTypes.TEXT_DISPLAY,
-                content: 'Only the player who started this roulette can choose the bullets.',
-              },
-            ],
-          },
-        },
-      };
+    const pendingGame = pendingGames.get(gameId);
+    if (!pendingGame || pendingGame.playerId !== playerId) {
+      return ephemeralMessage('Only the player who started this roulette can choose the bullets.');
     }
     const bulletCount = Number(req.body.data.values?.[0]);
 
     if (!Number.isInteger(bulletCount) || bulletCount < 1 || bulletCount > 6) {
-      return {
-        response: {
-          type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-          data: {
-            flags: InteractionResponseFlags.IS_COMPONENTS_V2 | InteractionResponseFlags.EPHEMERAL,
-            components: [
-              {
-                type: MessageComponentTypes.TEXT_DISPLAY,
-                content: 'Choose between 1 and 6 bullets.',
-              },
-            ],
-          },
-        },
-      };
+      return ephemeralMessage('Choose between 1 and 6 bullets.');
     }
 
-    const chambers = shuffle([
-      ...Array(bulletCount).fill('bullet'),
-      ...Array(7 - bulletCount).fill('blank'),
-    ]);
-    activeGames.set(gameId, { playerId, chambers, survivedShots: 0 });
-    pendingGames.delete(gameId);
+    pendingGame.bulletCount = bulletCount;
 
     return {
       response: {
@@ -132,7 +165,110 @@ export function handleComponent(componentId, req) {
           components: [
             {
               type: MessageComponentTypes.TEXT_DISPLAY,
-              content: `<@${playerId}> loaded **${bulletCount}** bullet${bulletCount === 1 ? '' : 's'} into a seven-chamber roulette. **${7 - bulletCount}** blanks remain. Ready?`,
+              content: `<@${playerId}> chose **${bulletCount}** bullet${bulletCount === 1 ? '' : 's'}. How many additional people should be able to join?`,
+            },
+            playerCountSelect(gameId),
+          ],
+        },
+      },
+    };
+  }
+
+  if (componentId.startsWith(ROULETTE_PLAYERS_PREFIX)) {
+    const gameId = componentId.slice(ROULETTE_PLAYERS_PREFIX.length);
+    const playerId = getUserId(req);
+    const pendingGame = pendingGames.get(gameId);
+    if (!pendingGame || pendingGame.playerId !== playerId || !pendingGame.bulletCount) {
+      return ephemeralMessage('Only the player who started this roulette can choose how many people can join.');
+    }
+
+    const maxJoiners = Number(req.body.data.values?.[0]);
+    if (!Number.isInteger(maxJoiners) || maxJoiners < 0 || maxJoiners > 6) {
+      return ephemeralMessage('Choose between 0 and 6 additional players.');
+    }
+
+    const lobby = {
+      playerId,
+      bulletCount: pendingGame.bulletCount,
+      maxJoiners,
+      players: [playerId],
+    };
+    pendingGames.delete(gameId);
+    lobbyGames.set(gameId, lobby);
+
+    return {
+      response: {
+        type: InteractionResponseType.UPDATE_MESSAGE,
+        data: {
+          flags: InteractionResponseFlags.IS_COMPONENTS_V2,
+          components: lobbyComponents(gameId, lobby),
+        },
+      },
+    };
+  }
+
+  if (componentId.startsWith(ROULETTE_JOIN_PREFIX)) {
+    const gameId = componentId.slice(ROULETTE_JOIN_PREFIX.length);
+    const lobby = lobbyGames.get(gameId);
+    if (!lobby) {
+      return ephemeralMessage('This roulette lobby is no longer open.');
+    }
+
+    const playerId = getUserId(req);
+    if (lobby.players.includes(playerId)) {
+      return ephemeralMessage('You have already joined this roulette game.');
+    }
+    if (lobby.players.length >= lobby.maxJoiners + 1) {
+      return ephemeralMessage('This roulette lobby is full.');
+    }
+
+    lobby.players.push(playerId);
+    return {
+      response: {
+        type: InteractionResponseType.UPDATE_MESSAGE,
+        data: {
+          flags: InteractionResponseFlags.IS_COMPONENTS_V2,
+          components: lobbyComponents(gameId, lobby),
+        },
+      },
+    };
+  }
+
+  if (componentId.startsWith(ROULETTE_START_PREFIX)) {
+    const gameId = componentId.slice(ROULETTE_START_PREFIX.length);
+    const lobby = lobbyGames.get(gameId);
+    if (!lobby) {
+      return ephemeralMessage('This roulette lobby is no longer open.');
+    }
+
+    const playerId = getUserId(req);
+    if (playerId !== lobby.playerId) {
+      return ephemeralMessage('Only the player who started this roulette can start the game.');
+    }
+
+    const chambers = shuffle([
+      ...Array(lobby.bulletCount).fill('bullet'),
+      ...Array(7 - lobby.bulletCount).fill('blank'),
+    ]);
+    activeGames.set(gameId, {
+      playerId: lobby.playerId,
+      players: lobby.players,
+      currentPlayerIndex: 0,
+      chambers,
+      playerSurvivedShots: new Map(lobby.players.map((id) => [id, 0])),
+      survivedShots: 0,
+    });
+    lobbyGames.delete(gameId);
+
+    return {
+      response: {
+        type: InteractionResponseType.UPDATE_MESSAGE,
+        data: {
+          flags: InteractionResponseFlags.IS_COMPONENTS_V2,
+          components: [
+            {
+              type: MessageComponentTypes.TEXT_DISPLAY,
+              content: `<@${lobby.playerId}> started the roulette with **${lobby.bulletCount}** bullet${lobby.bulletCount === 1 ? '' : 's'} and **${7 - lobby.bulletCount}** blanks. Players: ${lobby.players.map((id) => `<@${id}>`).join(', ')}. It's <@${lobby.players[0]}>'s turn.`,
             },
             shootButton(gameId),
           ],
@@ -145,44 +281,23 @@ export function handleComponent(componentId, req) {
   const game = activeGames.get(gameId);
 
   if (!game) {
-    return {
-      response: {
-        type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-        data: {
-          flags: InteractionResponseFlags.IS_COMPONENTS_V2 | InteractionResponseFlags.EPHEMERAL,
-          components: [
-            {
-              type: MessageComponentTypes.TEXT_DISPLAY,
-              content: 'This roulette game is no longer active.',
-            },
-          ],
-        },
-      },
-    };
+    return ephemeralMessage('This roulette game is no longer active.');
   }
 
   const playerId = getUserId(req);
-  if (playerId !== game.playerId) {
-    return {
-      response: {
-        type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-        data: {
-          flags: InteractionResponseFlags.IS_COMPONENTS_V2 | InteractionResponseFlags.EPHEMERAL,
-          components: [
-            {
-              type: MessageComponentTypes.TEXT_DISPLAY,
-              content: 'Only the player who started this roulette can pull the trigger.',
-            },
-          ],
-        },
-      },
-    };
+  if (!game.players.includes(playerId)) {
+    return ephemeralMessage('Only players who joined this roulette can pull the trigger.');
+  }
+  const currentPlayerId = game.players[game.currentPlayerIndex];
+  if (playerId !== currentPlayerId) {
+    return ephemeralMessage(`It's <@${currentPlayerId}>'s turn to pull the trigger.`);
   }
 
   const shotIndex = Math.floor(Math.random() * game.chambers.length);
   const [shot] = game.chambers.splice(shotIndex, 1);
 
   if (shot === 'bullet') {
+    const playerSurvivedShots = game.playerSurvivedShots.get(playerId);
     activeGames.delete(gameId);
     return {
       response: {
@@ -192,7 +307,7 @@ export function handleComponent(componentId, req) {
           components: [
             {
               type: MessageComponentTypes.TEXT_DISPLAY,
-              content: `<@${playerId}> found a real bullet.\n⠀⠀⠀⠀⢀⣀⣤⣤⣤⣤⣄⡀⠀⠀⠀⠀\n⠀⢀⣤⣾⣿⣾⣿⣿⣿⣿⣿⣿⣷⣄⠀⠀\n⢠⣾⣿⢛⣼⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⡀\n⣾⣯⣷⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧\n⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿\n⣿⡿⠻⢿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠻⢿⡵\n⢸⡇⠀⠀⠉⠛⠛⣿⣿⠛⠛⠉⠀⠀⣿⡇\n⢸⣿⣀⠀⢀⣠⣴⡇⠹⣦⣄⡀⠀⣠⣿⡇\n⠈⠻⠿⠿⣟⣿⣿⣦⣤⣼⣿⣿⠿⠿⠟⠀\n⠀⠀⠀⠀⠸⡿⣿⣿⢿⡿⢿⠇⠀⠀⠀⠀\n⠀⠀⠀⠀⠀⠀⠈⠁⠈⠁⠀⠀⠀⠀\n⠀⠀⠀⠀𖦏 **𝖸𝗈𝗎 𝖣𝗂𝖾𝖽** 𖦏\n   ☠︎︎ You survived **${game.survivedShots}** shot${game.survivedShots === 1 ? '' : 's'} ☠︎︎`,
+              content: `<@${playerId}> found a real bullet.\n⠀⠀⠀⠀⢀⣀⣤⣤⣤⣤⣄⡀⠀⠀⠀⠀\n⠀⢀⣤⣾⣿⣾⣿⣿⣿⣿⣿⣿⣷⣄⠀⠀\n⢠⣾⣿⢛⣼⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⡀\n⣾⣯⣷⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧\n⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿\n⣿⡿⠻⢿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠻⢿⡵\n⢸⡇⠀⠀⠉⠛⠛⣿⣿⠛⠛⠉⠀⠀⣿⡇\n⢸⣿⣀⠀⢀⣠⣴⡇⠹⣦⣄⡀⠀⣠⣿⡇\n⠈⠻⠿⠿⣟⣿⣿⣦⣤⣼⣿⣿⠿⠿⠟⠀\n⠀⠀⠀⠀⠸⡿⣿⣿⢿⡿⢿⠇⠀⠀⠀⠀\n⠀⠀⠀⠀⠀⠀⠈⠁⠈⠁⠀⠀⠀⠀\n⠀⠀⠀⠀𖦏 **𝖸𝗈𝗎 𝖣𝗂𝖾𝖽** 𖦏\n ☠︎ You survived **${playerSurvivedShots}** blank${playerSurvivedShots === 1 ? '' : 's'} before dying ☠︎ \n💥 **${game.survivedShots}** shot${game.survivedShots === 1 ? '' : 's'} were survived in total ︎💥`,
             },
           ],
         },
@@ -201,6 +316,12 @@ export function handleComponent(componentId, req) {
   }
 
   game.survivedShots += 1;
+  game.playerSurvivedShots.set(
+    playerId,
+    game.playerSurvivedShots.get(playerId) + 1,
+  );
+  game.currentPlayerIndex = (game.currentPlayerIndex + 1) % game.players.length;
+  const nextPlayerId = game.players[game.currentPlayerIndex];
   const blanksRemaining = game.chambers.filter((chamber) => chamber === 'blank').length;
   const chambersRemaining = game.chambers.length;
   return {
@@ -211,7 +332,7 @@ export function handleComponent(componentId, req) {
         components: [
           {
             type: MessageComponentTypes.TEXT_DISPLAY,
-            content: `⠀⠀⠀<@${playerId}> got a blank.\n⠀⠀⠀⠀⠀⠀⠀⢰⡞⡿⡦\n⠀⠀⠀⠀⠀⠀⠀⢸⣇⠃⡇\n⠀⠀⠀⠀⠀⠀⠀⢸⣿⢁⡇\n⠀⠀⠀⠀⠀⠀⢀⣸⢿⠃⡇\n⠀⠀⠀⠀⠀⢺⠉⣿⢺⠊⡇\n⠀⠀⠀⠀⢀⢞⣶⡿⣿⣠⡇\n⢠⡔⠦⠙⠂⠉⠀⠐⢸⣿⡇\n⢸⠤⠀⠀⡀⡤⢒⡬⡻⣭⠃\n⠈⠴⠆⠃⠁⠀⠀⠓⠁⠈⠀\n**${blanksRemaining}** blank${blanksRemaining === 1 ? '' : 's'} and **${chambersRemaining}** chamber${chambersRemaining === 1 ? '' : 's'} remain. \n              𖦏 Shoot again 𖦏`,
+            content: `⠀⠀⠀<@${playerId}> got a blank.\n⠀⠀⠀⠀⠀⠀⠀⢰⡞⡿⡦\n⠀⠀⠀⠀⠀⠀⠀⢸⣇⠃⡇\n⠀⠀⠀⠀⠀⠀⠀⢸⣿⢁⡇\n⠀⠀⠀⠀⠀⠀⢀⣸⢿⠃⡇\n⠀⠀⠀⠀⠀⢺⠉⣿⢺⠊⡇\n⠀⠀⠀⠀⢀⢞⣶⡿⣿⣠⡇\n⢠⡔⠦⠙⠂⠉⠀⠐⢸⣿⡇\n⢸⠤⠀⠀⡀⡤⢒⡬⡻⣭⠃\n⠈⠴⠆⠃⠁⠀⠀⠓⠁⠈⠀\n**${blanksRemaining}** blank${blanksRemaining === 1 ? '' : 's'} and **${chambersRemaining}** chamber${chambersRemaining === 1 ? '' : 's'} remain. It's <@${nextPlayerId}>'s turn.`,
           },
           shootButton(gameId),
         ],

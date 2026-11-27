@@ -12,14 +12,13 @@ import {
   handleComponent as handleTestSelectComponent,
   SELECT_COMPONENT_ID,
 } from '../commands/test-select.js';
-import {
-  FLASHCARDS_COMPONENT_PREFIX,
-  handleComponent as handleFlashcardsComponent,
-} from '../commands/flashcards.js';
 
 import {
   ROULETTE_BUTTON_PREFIX,
+  ROULETTE_JOIN_PREFIX,
+  ROULETTE_PLAYERS_PREFIX,
   ROULETTE_SELECT_PREFIX,
+  ROULETTE_START_PREFIX,
   handleComponent as handleRouletteComponent,
 } from '../commands/roulette.js';
 
@@ -34,9 +33,11 @@ const componentHandlers = {
   [SELECT_COMPONENT_ID]: handleTestSelectComponent,
   [ACCEPT_BUTTON_PREFIX]: handleChallengeComponent,
   [SELECT_CHOICE_PREFIX]: handleChallengeComponent,
-  [FLASHCARDS_COMPONENT_PREFIX]: handleFlashcardsComponent,
   [ROULETTE_BUTTON_PREFIX]: handleRouletteComponent,
+  [ROULETTE_JOIN_PREFIX]: handleRouletteComponent,
+  [ROULETTE_PLAYERS_PREFIX]: handleRouletteComponent,
   [ROULETTE_SELECT_PREFIX]: handleRouletteComponent,
+  [ROULETTE_START_PREFIX]: handleRouletteComponent,
   [WATER_CANCEL_PREFIX]: handleWaterComponent,
 };
 
