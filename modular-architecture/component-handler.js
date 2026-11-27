@@ -12,6 +12,21 @@ import {
   handleComponent as handleTestSelectComponent,
   SELECT_COMPONENT_ID,
 } from '../commands/test-select.js';
+import {
+  FLASHCARDS_COMPONENT_PREFIX,
+  handleComponent as handleFlashcardsComponent,
+} from '../commands/flashcards.js';
+
+import {
+  ROULETTE_BUTTON_PREFIX,
+  ROULETTE_SELECT_PREFIX,
+  handleComponent as handleRouletteComponent,
+} from '../commands/roulette.js';
+
+import {
+  WATER_CANCEL_PREFIX,
+  handleComponent as handleWaterComponent,
+} from '../commands/water.js';
 
 // Create a Map to quickly get our handler by ID
 const componentHandlers = {
@@ -19,6 +34,10 @@ const componentHandlers = {
   [SELECT_COMPONENT_ID]: handleTestSelectComponent,
   [ACCEPT_BUTTON_PREFIX]: handleChallengeComponent,
   [SELECT_CHOICE_PREFIX]: handleChallengeComponent,
+  [FLASHCARDS_COMPONENT_PREFIX]: handleFlashcardsComponent,
+  [ROULETTE_BUTTON_PREFIX]: handleRouletteComponent,
+  [ROULETTE_SELECT_PREFIX]: handleRouletteComponent,
+  [WATER_CANCEL_PREFIX]: handleWaterComponent,
 };
 
 // Looks up handlers by matching IDs that match exactly or that startWith the key
