@@ -337,21 +337,15 @@ function chooseCpuMove(moves, state) {
 
 function boardText(state) {
   const rows = [];
-  const horizontalBorder = (left, join, right) =>
-    `  ${left}${Array(8).fill('───').join(join)}${right}`;
-
-  rows.push(horizontalBorder('┌', '┬', '┐'));
   for (let row = 0; row < 8; row++) {
     const rank = 8 - row;
     const cells = state.board
       .slice(row * 8, row * 8 + 8)
       .map((piece) => pieces[piece] || '·')
-      .join(' │ ');
-    rows.push(`${rank} │ ${cells} │`);
-    if (row < 7) rows.push(horizontalBorder('├', '┼', '┤'));
+      .join('');
+    rows.push(`${rank} ${cells}`);
   }
-  rows.push(horizontalBorder('└', '┴', '┘'));
-  rows.push('    a   b   c   d   e   f   g   h');
+  rows.push('Files: a b c d e f g h');
   return `\`\`\`\n${rows.join('\n')}\n\`\`\``;
 }
 
