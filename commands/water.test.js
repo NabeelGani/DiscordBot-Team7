@@ -146,6 +146,62 @@ test('water reminders are sent in the invoking channel and the owner can cancel 
   }
 });
 
+test('water reminders notify the owner and stop when Discord rejects a channel message', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalSetInterval = globalThis.setInterval;
+  const originalClearInterval = globalThis.clearInterval;
+  const requests = [];
+  let intervalCallback;
+  let clearedTimer;
+
+  globalThis.fetch = async (url, options) => {
+    const body = options.body ? JSON.parse(options.body) : undefined;
+    requests.push({ url, body });
+
+    if (url === 'https://discord.com/api/v10/channels/water-channel/messages') {
+      return new Response(JSON.stringify({ message: 'Missing Permissions', code: 50013 }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    return new Response('{}', {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  globalThis.setInterval = (callback) => {
+    intervalCallback = callback;
+    return 'water-timer';
+  };
+  globalThis.clearInterval = (timer) => {
+    clearedTimer = timer;
+  };
+
+  try {
+    const setup = handleModalSubmit(modalSubmission('1'));
+    await setup.afterResponse();
+    await intervalCallback();
+
+    assert.equal(clearedTimer, 'water-timer');
+    assert.equal(requests.length, 3);
+    assert.equal(
+      requests[2].url,
+      'https://discord.com/api/v10/webhooks/water-app/interaction-token/messages/@original',
+    );
+    assert.equal(requests[2].body.embeds[0].title, 'Water reminders stopped');
+    assert.match(requests[2].body.embeds[0].description, /view the channel and send messages/);
+    assert.deepEqual(requests[2].body.components, []);
+
+    await intervalCallback();
+    assert.equal(requests.length, 3);
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.setInterval = originalSetInterval;
+    globalThis.clearInterval = originalClearInterval;
+  }
+});
+
 test('water reminders require a channel', () => {
   const req = modalSubmission('1');
   delete req.body.channel_id;

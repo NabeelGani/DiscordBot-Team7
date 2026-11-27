@@ -11,6 +11,7 @@ import { command as flashcardsCommand } from '../commands/flashcards.js';
 import { command as derickCommand } from '../commands/derick.js';
 import { command as rouletteCommand } from '../commands/roulette.js';
 import { command as waterCommand } from '../commands/water.js';
+import { command as mafiaCommand } from '../commands/mafia.js';
 
 export const ALL_COMMANDS = [
   testCommand,
@@ -26,4 +27,5 @@ export const ALL_COMMANDS = [
   derickCommand,
   rouletteCommand,
   waterCommand,
+  mafiaCommand,
 ];
