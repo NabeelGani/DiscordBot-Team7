@@ -9,6 +9,7 @@ import { command as lekhana, handleCommand as handleLekhana } from '../commands/
 import { command as marta, handleCommand as handleMarta } from '../commands/marta.js';
 import { command as elsa, handleCommand as handleElsa } from '../commands/elsa.js';
 import { command as derick, handleCommand as handleDerick } from '../commands/derick.js';
+import { command as format, handleCommand as handleFormat } from '../commands/format.js';
 
 const commandHandlers = {
   [test.name]: handleTest,
@@ -21,6 +22,7 @@ const commandHandlers = {
   [marta.name]: handleMarta,
   [elsa.name]: handleElsa,
   [derick.name]: handleDerick,
+  [format.name]: handleFormat,
 };
 /**
  * Uses the command name to look up its handler directly.

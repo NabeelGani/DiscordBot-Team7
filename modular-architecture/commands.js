@@ -8,6 +8,8 @@ import { command as welcomeCommand } from '../commands/lekhana.js';
 import { command as martaCommand } from '../commands/marta.js';
 import { command as elsaCommand } from '../commands/elsa.js';
 import { command as derickCommand } from '../commands/derick.js';
+import { command as formatCommand } from '../commands/format.js';
+
 
 export const ALL_COMMANDS = [
   testCommand,
@@ -20,4 +22,7 @@ export const ALL_COMMANDS = [
   martaCommand,
   elsaCommand,
   derickCommand,
+  formatCommand,
+
 ];
+

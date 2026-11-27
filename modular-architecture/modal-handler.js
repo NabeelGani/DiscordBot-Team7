@@ -3,8 +3,14 @@ import {
   TEST_MODAL_ID,
 } from '../commands/test-modal.js';
 
+import {
+  handleModalSubmit as handleFormatModalSubmit,
+  FORMAT_MODAL_ID,
+} from '../commands/format.js';
+
 const modalHandlers = {
   [TEST_MODAL_ID]: handleTestModalSubmit,
+  [FORMAT_MODAL_ID]: handleFormatModalSubmit,
 };
 
 /**
