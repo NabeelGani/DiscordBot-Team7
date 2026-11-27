@@ -3,11 +3,14 @@ import 'dotenv/config';
 //imports the SDK
 import Anthropic from '@anthropic-ai/sdk';
 
-//creating a client that user will use to talk to claude. It finds API key in the environment
-const anthropic = new Anthropic();
+let defaultClient;
+function getClient() {
+  defaultClient ??= new Anthropic();
+  return defaultClient;
+}
 
-export async function formatNotes(notes) {
-  const res = await anthropic.messages.create({
+export async function formatNotes(notes, client = getClient()) {
+  const res = await client.messages.create({
     model: 'claude-sonnet-5-5',
     max_tokens: 2000,
     system:

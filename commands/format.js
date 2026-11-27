@@ -37,22 +37,26 @@ export function handleCommand(req) {
   };
 }
 
-async function formatAndSend(notes, applicationId, token) {
+// Runs in the background after the reply is sent
+export async function formatAndSend(
+  notes,
+  applicationId,
+  token,
+  { format = formatNotes, send = sendResult } = {},
+) {
   try {
-    const formatted = await formatNotes(notes);
-    console.log('Claude replied, length:', formatted.length);
-    await sendResult(applicationId, token, formatted);
-    console.log('Sent to Discord');
+    await send(applicationId, token, await format(notes));
   } catch (err) {
     console.error(err);
-    await sendResult(applicationId, token, 'Sorry, something went wrong formatting those notes.');
+    await send(applicationId, token, 'Sorry, something went wrong formatting those notes.');
   }
 }
 
-export function handleModalSubmit(req) {
+// Runs when the paste box is submitted (deps is only used by tests)
+export function handleModalSubmit(req, deps) {
   const notes = req.body.data.components[0].components[0].value;
 
-  formatAndSend(notes, req.body.application_id, req.body.token); // no await on purpose
+  formatAndSend(notes, req.body.application_id, req.body.token, deps); // no await on purpose
 
   return {
     type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
