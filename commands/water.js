@@ -202,20 +202,6 @@ export function handleModalSubmit(req) {
           console.error(`Failed to send water reminder to ${userId}:`, error);
           clearInterval(timer);
           activeReminders.delete(reminderId);
-
-          try {
-            await updateOriginalResponse(req, {
-              embeds: [
-                waterEmbed(
-                  'Water reminders stopped',
-                  'I could not post a reminder in this channel. Check that I can view the channel and send messages, then run `/water` again.',
-                ),
-              ],
-              components: [],
-            });
-          } catch (notificationError) {
-            console.error(`Failed to notify ${userId} that water reminders stopped:`, notificationError);
-          }
         }
       }, intervalMs);
 
