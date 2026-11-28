@@ -12,6 +12,8 @@ import { command as derick, handleCommand as handleDerick } from '../commands/de
 import { command as format, handleCommand as handleFormat } from '../commands/format.js';
 import { command as roulette, handleCommand as handleRoulette } from '../commands/roulette.js';
 import { command as water, handleCommand as handleWater } from '../commands/water.js';
+import { command as chess, handleCommand as handleChess } from '../commands/chess.js';
+import { command as mafia, handleCommand as handleMafia } from '../commands/mafia.js';
 
 const commandHandlers = {
   [test.name]: handleTest,
@@ -27,6 +29,8 @@ const commandHandlers = {
   [format.name]: handleFormat,
   [roulette.name]: handleRoulette,
   [water.name]: handleWater,
+  [chess.name]: handleChess,
+  [mafia.name]: handleMafia,
 };
 /**
  * Uses the command name to look up its handler directly.

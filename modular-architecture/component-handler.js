@@ -26,6 +26,19 @@ import {
   WATER_CANCEL_PREFIX,
   handleComponent as handleWaterComponent,
 } from '../commands/water.js';
+import {
+  MAFIA_ACTION_PREFIX,
+  MAFIA_JOIN_PREFIX,
+  MAFIA_LEAVE_PREFIX,
+  MAFIA_TARGET_PREFIX,
+  MAFIA_RESOLVE_PREFIX,
+  MAFIA_RESOLVE_VOTE_PREFIX,
+  MAFIA_ROLE_PREFIX,
+  MAFIA_START_PREFIX,
+  MAFIA_VOTE_PREFIX,
+  MAFIA_VOTE_TARGET_PREFIX,
+  handleComponent as handleMafiaComponent,
+} from '../commands/mafia.js';
 
 // Create a Map to quickly get our handler by ID
 const componentHandlers = {
@@ -39,6 +52,16 @@ const componentHandlers = {
   [ROULETTE_SELECT_PREFIX]: handleRouletteComponent,
   [ROULETTE_START_PREFIX]: handleRouletteComponent,
   [WATER_CANCEL_PREFIX]: handleWaterComponent,
+  [MAFIA_JOIN_PREFIX]: handleMafiaComponent,
+  [MAFIA_LEAVE_PREFIX]: handleMafiaComponent,
+  [MAFIA_START_PREFIX]: handleMafiaComponent,
+  [MAFIA_ROLE_PREFIX]: handleMafiaComponent,
+  [MAFIA_ACTION_PREFIX]: handleMafiaComponent,
+  [MAFIA_TARGET_PREFIX]: handleMafiaComponent,
+  [MAFIA_VOTE_TARGET_PREFIX]: handleMafiaComponent,
+  [MAFIA_VOTE_PREFIX]: handleMafiaComponent,
+  [MAFIA_RESOLVE_VOTE_PREFIX]: handleMafiaComponent,
+  [MAFIA_RESOLVE_PREFIX]: handleMafiaComponent,
 };
 
 // Looks up handlers by matching IDs that match exactly or that startWith the key

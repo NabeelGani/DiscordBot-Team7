@@ -12,6 +12,8 @@ import { command as formatCommand } from '../commands/format.js';
 
 import { command as rouletteCommand } from '../commands/roulette.js';
 import { command as waterCommand } from '../commands/water.js';
+import { command as chessCommand } from '../commands/chess.js';
+import { command as mafiaCommand } from '../commands/mafia.js';
 
 export const ALL_COMMANDS = [
   testCommand,
@@ -28,5 +30,7 @@ export const ALL_COMMANDS = [
 
   rouletteCommand,
   waterCommand,
+  chessCommand,
+  mafiaCommand,
 ];
 
