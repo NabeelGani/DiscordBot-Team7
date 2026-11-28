@@ -23,18 +23,18 @@ export const command = {
 const activeGames = new Map();
 const files = 'abcdefgh';
 const pieces = {
-  K: '♔',
-  Q: '♕',
-  R: '♖',
-  B: '♗',
-  N: '♘',
-  P: '♙',
-  k: '♚',
-  q: '♛',
-  r: '♜',
-  b: '♝',
-  n: '♞',
-  p: '♟',
+  K: '♚',
+  Q: '♛',
+  R: '♜',
+  B: '♝',
+  N: '♞',
+  P: '♟',
+  k: '♔',
+  q: '♕',
+  r: '♖',
+  b: '♗',
+  n: '♘',
+  p: '♙',
 };
 const knightOffsets = [-17, -15, -10, -6, 6, 10, 15, 17];
 const kingOffsets = [-9, -8, -7, -1, 1, 7, 8, 9];
@@ -345,7 +345,7 @@ function boardText(state) {
     const rank = 8 - row;
     const cells = state.board
       .slice(row * 8, row * 8 + 8)
-      .map((piece) => pieces[piece] ? ` ${pieces[piece]} ` : ' ·  ');
+      .map((piece) => pieces[piece] ? ` ${pieces[piece]}  ` : ' ·  ');
     rows.push(`${rank} |${cells.join('|')}|`);
     rows.push(horizontalBorder());
   }

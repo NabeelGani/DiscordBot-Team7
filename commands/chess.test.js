@@ -23,8 +23,9 @@ test('chess is registered and starts a board against the computer', () => {
 
   assert.equal(response.type, InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE);
   assert.match(response.data.content, /new game started/);
-  assert.match(response.data.content, /♜ \| ♞ \| ♝ \| ♛ \| ♚ \| ♝ \| ♞ \| ♜/);
+  assert.match(response.data.content, /♖  \| ♘  \| ♗  \| ♕  \| ♔  \| ♗  \| ♘  \| ♖/);
   assert.match(response.data.content, /6 \| ·  \| ·  \| ·  \| ·  \| ·  \| ·  \| ·  \| ·  \|/);
+  assert.match(response.data.content, /1 \| ♜  \| ♞  \| ♝  \| ♛  \| ♚  \| ♝  \| ♞  \| ♜  \|/);
   assert.match(response.data.content, /     a    b    c    d    e    f    g    h/);
   assert.match(response.data.content, /\/chess move:e2e4/);
 });
