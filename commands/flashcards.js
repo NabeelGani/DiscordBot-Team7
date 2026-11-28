@@ -13,7 +13,7 @@ const decks = new Map();
 
 export const command = {
   name: 'flashcards',
-  description: 'Generate flashcards from a study topic',
+  description: 'Generate a multiple-choice quiz from a study topic',
   type: 1,
   integration_types: [0, 1],
   contexts: [0, 1, 2],
@@ -28,7 +28,18 @@ export const command = {
   ],
 };
 
-function createFlashcard(sessionId, index, revealed = false) {
+function shuffle(items) {
+  const result = [...items];
+
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+
+  return result;
+}
+
+function createQuizQuestion(sessionId, index, selectedOption = null) {
   const deck = decks.get(sessionId);
   const card = deck?.cards[index];
 
@@ -39,53 +50,83 @@ function createFlashcard(sessionId, index, revealed = false) {
         {
           type: MessageComponentTypes.TEXT_DISPLAY,
           content:
-            'This flashcard deck is no longer available. Run `/flashcards` again.',
+            'This quiz is no longer available. Run `/flashcards` again.',
         },
       ],
     };
   }
 
+  const answered = selectedOption !== null;
+  const isCorrect =
+    answered && card.options[selectedOption] === card.answer;
+
   const components = [
     {
       type: MessageComponentTypes.TEXT_DISPLAY,
       content:
-        `## 🧠 ${deck.topic}\n` +
-        `**Flashcard ${index + 1} of ${deck.cards.length}**\n\n` +
-        `**Question:** ${card.question}`,
+        `## 🧠 ${deck.topic} Quiz\n` +
+        `**Question ${index + 1} of ${deck.cards.length}**\n\n` +
+        `**Complete the sentence:**\n${card.question}\n\n` +
+        (answered
+          ? isCorrect
+            ? '### ✅ Correct! Great job!'
+            : `### ❌ Wrong answer!\n**Correct answer:** ${card.answer}`
+          : '**Choose the correct answer below:**'),
     },
   ];
 
-  if (revealed) {
+  for (let rowStart = 0; rowStart < card.options.length; rowStart += 2) {
+    const buttons = card.options
+      .slice(rowStart, rowStart + 2)
+      .map((option, offset) => {
+        const optionIndex = rowStart + offset;
+        const isSelected = selectedOption === optionIndex;
+        const isAnswer = option === card.answer;
+
+        let style = ButtonStyleTypes.PRIMARY;
+
+        if (answered && isAnswer) {
+          style = ButtonStyleTypes.SUCCESS;
+        } else if (answered && isSelected && !isAnswer) {
+          style = ButtonStyleTypes.DANGER;
+        } else if (answered) {
+          style = ButtonStyleTypes.SECONDARY;
+        }
+
+        return {
+          type: MessageComponentTypes.BUTTON,
+          custom_id:
+            `${FLASHCARDS_COMPONENT_PREFIX}answer:` +
+            `${sessionId}:${index}:${optionIndex}`,
+          label: option,
+          style,
+          disabled: answered,
+        };
+      });
+
     components.push({
-      type: MessageComponentTypes.TEXT_DISPLAY,
-      content: `**Answer:** ${card.answer}`,
+      type: MessageComponentTypes.ACTION_ROW,
+      components: buttons,
     });
   }
 
-  const buttons = [];
-
-  if (!revealed) {
-    buttons.push({
-      type: MessageComponentTypes.BUTTON,
-      custom_id:
-        `${FLASHCARDS_COMPONENT_PREFIX}reveal:${sessionId}:${index}`,
-      label: 'Reveal Answer',
-      style: ButtonStyleTypes.PRIMARY,
+  if (answered) {
+    components.push({
+      type: MessageComponentTypes.ACTION_ROW,
+      components: [
+        {
+          type: MessageComponentTypes.BUTTON,
+          custom_id:
+            `${FLASHCARDS_COMPONENT_PREFIX}next:${sessionId}:${index}`,
+          label:
+            index === deck.cards.length - 1
+              ? 'Start Again'
+              : 'Next Question',
+          style: ButtonStyleTypes.SUCCESS,
+        },
+      ],
     });
   }
-
-  buttons.push({
-    type: MessageComponentTypes.BUTTON,
-    custom_id:
-      `${FLASHCARDS_COMPONENT_PREFIX}next:${sessionId}:${index}`,
-    label: index === deck.cards.length - 1 ? 'Start Again' : 'Next Card',
-    style: ButtonStyleTypes.SUCCESS,
-  });
-
-  components.push({
-    type: MessageComponentTypes.ACTION_ROW,
-    components: buttons,
-  });
 
   return {
     flags: InteractionResponseFlags.IS_COMPONENTS_V2,
@@ -93,7 +134,7 @@ function createFlashcard(sessionId, index, revealed = false) {
   };
 }
 
-// Get a relevant article from Wikipedia. No API key or package is required.
+// Retrieve a relevant article from Wikipedia.
 async function getTopicFacts(topic) {
   const searchUrl = new URL('https://en.wikipedia.org/w/api.php');
 
@@ -111,7 +152,9 @@ async function getTopicFacts(topic) {
   });
 
   if (!searchResponse.ok) {
-    throw new Error('Could not retrieve topic information. Try again later.');
+    throw new Error(
+      'Could not retrieve topic information. Please try again later.'
+    );
   }
 
   const searchData = await searchResponse.json();
@@ -147,16 +190,17 @@ async function getTopicFacts(topic) {
   const page = factsData.query?.pages?.[article.pageid];
   const extract = page?.extract ?? '';
 
-  const sentences = extract
-    .replace(/\s+/g, ' ')
-    .match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [];
+  const sentences =
+    extract.replace(/\s+/g, ' ').match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [];
 
   return sentences
     .map((sentence) => sentence.trim())
-    .filter((sentence) => sentence.length >= 45 && sentence.length <= 400);
+    .filter(
+      (sentence) => sentence.length >= 45 && sentence.length <= 400
+    );
 }
 
-// Turn factual sentences into fill-in-the-blank flashcards.
+// Create fill-in-the-blank questions and multiple-choice answers.
 function generateCards(topic, sentences) {
   const stopWords = new Set([
     'about', 'after', 'again', 'also', 'among', 'another', 'because',
@@ -174,6 +218,33 @@ function generateCards(topic, sentences) {
     topic.toLowerCase().match(/[a-z]+/g) ?? []
   );
 
+  const isCandidate = (word) => {
+    const lower = word.toLowerCase();
+
+    return (
+      !stopWords.has(lower) &&
+      !topicWords.has(lower) &&
+      !/^[A-Z]+$/.test(word)
+    );
+  };
+
+  const wordPool = [];
+  const seenWords = new Set();
+
+  for (const sentence of sentences) {
+    const words =
+      sentence.match(/\b[A-Za-z][A-Za-z'-]{4,}\b/g) ?? [];
+
+    for (const word of words) {
+      const lower = word.toLowerCase();
+
+      if (isCandidate(word) && !seenWords.has(lower)) {
+        seenWords.add(lower);
+        wordPool.push(word);
+      }
+    }
+  }
+
   const cards = [];
   const usedAnswers = new Set();
 
@@ -184,20 +255,13 @@ function generateCards(topic, sentences) {
 
     const candidates = matches
       .filter((match) => {
-        const word = match[0];
-        const lower = word.toLowerCase();
+        const lower = match[0].toLowerCase();
 
-        return (
-          !stopWords.has(lower) &&
-          !topicWords.has(lower) &&
-          !usedAnswers.has(lower) &&
-          !/^[A-Z]+$/.test(word)
-        );
+        return isCandidate(match[0]) && !usedAnswers.has(lower);
       })
       .sort((a, b) => {
         const score = (match) =>
-          match[0].length +
-          (/^[A-Z]/.test(match[0]) ? 3 : 0);
+          match[0].length + (/^[A-Z]/.test(match[0]) ? 3 : 0);
 
         return score(b) - score(a);
       });
@@ -212,13 +276,26 @@ function generateCards(topic, sentences) {
       '________' +
       sentence.slice(chosen.index + answer.length);
 
-    cards.push({ question, answer });
+    const distractors = shuffle(
+      wordPool.filter(
+        (word) => word.toLowerCase() !== answer.toLowerCase()
+      )
+    ).slice(0, 3);
+
+    if (distractors.length < 3) continue;
+
+    cards.push({
+      question,
+      answer,
+      options: shuffle([answer, ...distractors]),
+    });
+
     usedAnswers.add(answer.toLowerCase());
   }
 
   if (cards.length < 3) {
     throw new Error(
-      'Not enough suitable facts were found to create flashcards. Try a more specific topic.'
+      'Not enough suitable facts were found to create a quiz. Try a more specific topic.'
     );
   }
 
@@ -265,10 +342,7 @@ export function handleCommand(req) {
 
       decks.set(sessionId, { topic, cards });
 
-      await editOriginalResponse(
-        req,
-        createFlashcard(sessionId, 0)
-      );
+      await editOriginalResponse(req, createQuizQuestion(sessionId, 0));
     } catch (error) {
       console.error('Flashcard generation failed:', error);
 
@@ -276,12 +350,12 @@ export function handleCommand(req) {
         await editOriginalResponse(req, {
           content:
             error.message ||
-            'Could not generate flashcards. Please try again.',
+            'Could not generate a quiz. Please try again.',
           components: [],
           flags: 0,
         });
       } catch (editError) {
-        console.error('Could not send flashcard error:', editError);
+        console.error('Could not send quiz error:', editError);
       }
     }
   }, 0);
@@ -308,11 +382,22 @@ export function handleComponent(componentId) {
     return null;
   }
 
-  if (action === 'reveal') {
+  if (action === 'answer') {
+    const optionIndex = Number(parts[4]);
+    const card = deck.cards[index];
+
+    if (
+      !Number.isInteger(optionIndex) ||
+      optionIndex < 0 ||
+      optionIndex >= card.options.length
+    ) {
+      return null;
+    }
+
     return {
       response: {
         type: InteractionResponseType.UPDATE_MESSAGE,
-        data: createFlashcard(sessionId, index, true),
+        data: createQuizQuestion(sessionId, index, optionIndex),
       },
     };
   }
@@ -323,11 +408,10 @@ export function handleComponent(componentId) {
     return {
       response: {
         type: InteractionResponseType.UPDATE_MESSAGE,
-        data: createFlashcard(sessionId, nextIndex),
+        data: createQuizQuestion(sessionId, nextIndex),
       },
     };
   }
 
   return null;
 }
-
