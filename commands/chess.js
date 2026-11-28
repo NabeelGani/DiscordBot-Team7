@@ -402,7 +402,9 @@ function gameMessage(game, heading = '') {
     heading,
     boardText(state),
     lastMove + turnText,
-    'Move with `/chess move:e2e4` (from-square + to-square). Add `q`, `r`, `b`, or `n` to promote; use `resign` to forfeit.',
+    moves.length > 0
+      ? 'Move with `/chess move:e2e4` (from-square + to-square). Add `q`, `r`, `b`, or `n` to promote; use `resign` to forfeit.'
+      : '',
   ].filter(Boolean).join('\n');
 }
 
