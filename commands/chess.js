@@ -341,11 +341,11 @@ function boardText(state) {
     const rank = 8 - row;
     const cells = state.board
       .slice(row * 8, row * 8 + 8)
-      .map((piece) => pieces[piece] || '·')
+      .map((piece) => pieces[piece] || '··')
       .join('');
     rows.push(`${rank} ${cells}`);
   }
-  rows.push('Files: a b c d e f g h');
+  rows.push('   a b c d e f g h');
   return `\`\`\`\n${rows.join('\n')}\n\`\`\``;
 }
 
