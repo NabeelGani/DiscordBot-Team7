@@ -39,6 +39,10 @@ import {
   MAFIA_VOTE_TARGET_PREFIX,
   handleComponent as handleMafiaComponent,
 } from '../commands/mafia.js';
+import {
+  FLASHCARDS_COMPONENT_PREFIX,
+  handleComponent as handleFlashcardsComponent,
+} from '../commands/flashcards.js';
 
 // Create a Map to quickly get our handler by ID
 const componentHandlers = {
@@ -62,6 +66,7 @@ const componentHandlers = {
   [MAFIA_VOTE_PREFIX]: handleMafiaComponent,
   [MAFIA_RESOLVE_VOTE_PREFIX]: handleMafiaComponent,
   [MAFIA_RESOLVE_PREFIX]: handleMafiaComponent,
+  [FLASHCARDS_COMPONENT_PREFIX]: handleFlashcardsComponent,
 };
 
 // Looks up handlers by matching IDs that match exactly or that startWith the key
