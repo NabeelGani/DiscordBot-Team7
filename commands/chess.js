@@ -119,8 +119,11 @@ function isSquareAttacked(state, target, byColor) {
       continue;
     }
 
-    if (kind === 'n' && knightOffsets.includes(target - from)) {
-      if (Math.abs(rowDifference) + Math.abs(columnDifference) === 3) {
+    if (kind === 'n') {
+      if (
+        knightOffsets.includes(target - from)
+        && Math.abs(rowDifference) + Math.abs(columnDifference) === 3
+      ) {
         return true;
       }
       continue;
@@ -327,6 +330,26 @@ function legalMoves(state, color = state.turn) {
   });
 }
 
+function invalidMoveReason(state, from, to) {
+  const piece = state.board[from];
+  if (piece === ' ') return `There is no piece on ${squareName(from)}.`;
+  if (colorOf(piece) !== 'w') return 'You can only move your own pieces.';
+
+  const possibleMoves = pseudoLegalMoves(state, 'w').filter((move) =>
+    move.from === from && move.to === to
+  );
+  if (possibleMoves.length) {
+    const allMovesLeaveKingInCheck = possibleMoves.every((move) => {
+      const next = cloneState(state);
+      applyMove(next, move);
+      return kingInCheck(next, 'w');
+    });
+    if (allMovesLeaveKingInCheck) return 'That move would leave your king in check.';
+  }
+
+  return 'That piece cannot move there, or its path is blocked.';
+}
+
 function chooseCpuMove(moves, state) {
   const captures = moves.filter((move) =>
     state.board[move.to] !== ' ' || move.enPassant
@@ -420,7 +443,11 @@ export function handleCommand(req) {
 
   const parsed = moveInput.trim().toLowerCase().match(/^([a-h][1-8])[- ]?([a-h][1-8])([qrbn])?$/);
   if (!parsed) {
-    return reply(`Enter a move like \`e2e4\` or \`e7e8q\`.\n${gameMessage(game)}`, true);
+    return reply('Invalid move format. Use `e2e4` or `e7e8q` for a promotion.', true);
+  }
+
+  if (game.state.turn !== 'w') {
+    return reply('It is not your turn yet.', true);
   }
 
   const from = squareIndex(parsed[1]);
@@ -432,8 +459,8 @@ export function handleCommand(req) {
     move.promotion === (parsed[3] || 'q')
   ) || candidateMoves.find((move) => !move.promotion);
 
-  if (!playerMove || game.state.turn !== 'w') {
-    return reply(`That is not a legal move. Use coordinate notation such as \`e2e4\`.\n${gameMessage(game)}`, true);
+  if (!playerMove) {
+    return reply(invalidMoveReason(game.state, from, to), true);
   }
 
   applyMove(game.state, playerMove);

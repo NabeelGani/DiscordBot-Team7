@@ -36,8 +36,16 @@ test('chess rejects illegal moves without advancing the game', () => {
 
   const illegalMove = handleCommand(commandRequest('e2e5', userId));
   assert.equal(illegalMove.data.flags, InteractionResponseFlags.EPHEMERAL);
-  assert.match(illegalMove.data.content, /not a legal move/);
-  assert.match(illegalMove.data.content, /Your turn \(White\)/);
+  assert.match(illegalMove.data.content, /cannot move there, or its path is blocked/);
+  assert.doesNotMatch(illegalMove.data.content, /```|Your turn/);
+
+  const emptySquareMove = handleCommand(commandRequest('e3e4', userId));
+  assert.match(emptySquareMove.data.content, /There is no piece on e3/);
+  assert.doesNotMatch(emptySquareMove.data.content, /```/);
+
+  const malformedMove = handleCommand(commandRequest('bad', userId));
+  assert.match(malformedMove.data.content, /Invalid move format/);
+  assert.doesNotMatch(malformedMove.data.content, /```/);
 
   const legalMove = handleCommand(commandRequest('e2e4', userId));
   assert.equal(legalMove.type, InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE);
