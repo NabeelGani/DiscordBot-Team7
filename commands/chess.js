@@ -345,7 +345,7 @@ function boardText(state) {
     const rank = 8 - row;
     const cells = state.board
       .slice(row * 8, row * 8 + 8)
-      .map((piece) => pieces[piece] ? ` ${pieces[piece]}  ` : ' ·  ');
+      .map((piece) => pieces[piece] ? ` ${pieces[piece]} \u2009` : ' ·  ');
     rows.push(`${rank} |${cells.join('|')}|`);
     rows.push(horizontalBorder());
   }
