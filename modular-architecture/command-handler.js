@@ -13,6 +13,7 @@ import { command as format, handleCommand as handleFormat } from '../commands/fo
 import { command as roulette, handleCommand as handleRoulette } from '../commands/roulette.js';
 import { command as water, handleCommand as handleWater } from '../commands/water.js';
 import { command as chess, handleCommand as handleChess } from '../commands/chess.js';
+import { command as mafia, handleCommand as handleMafia } from '../commands/mafia.js';
 
 const commandHandlers = {
   [test.name]: handleTest,
@@ -29,6 +30,7 @@ const commandHandlers = {
   [roulette.name]: handleRoulette,
   [water.name]: handleWater,
   [chess.name]: handleChess,
+  [mafia.name]: handleMafia,
 };
 /**
  * Uses the command name to look up its handler directly.
