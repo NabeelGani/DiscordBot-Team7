@@ -7,3 +7,5 @@ Group 7 Definition of Done:
 - [ ] Code has been merged into main branch
 - [ ] Pull request tells others what the code/feature they are adding does
 - [ ] Relevant documentation is updated
+- [ ] New code has tests covering its functionality and key error cases
+- [ ] Person assigned for validation is notified of the work item's completion
