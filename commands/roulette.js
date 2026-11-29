@@ -8,6 +8,7 @@ import {
 export const ROULETTE_BUTTON_PREFIX = 'roulette_shoot_';
 export const ROULETTE_SELECT_PREFIX = 'roulette_bullets_';
 export const ROULETTE_PLAYERS_PREFIX = 'roulette_players_';
+export const ROULETTE_MODE_PREFIX = 'roulette_mode_';
 export const ROULETTE_JOIN_PREFIX = 'roulette_join_';
 export const ROULETTE_START_PREFIX = 'roulette_start_';
 
@@ -66,6 +67,43 @@ function playerCountSelect(gameId) {
   };
 }
 
+function modeSelect(gameId) {
+  return {
+    type: MessageComponentTypes.ACTION_ROW,
+    components: [
+      {
+        type: MessageComponentTypes.STRING_SELECT,
+        custom_id: `${ROULETTE_MODE_PREFIX}${gameId}`,
+        options: [
+          {
+            label: 'First death',
+            value: 'first_death',
+            description: 'End the game as soon as someone dies',
+          },
+          {
+            label: 'Last person standing',
+            value: 'last_standing',
+            description: 'Reload after each death until one player remains',
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function createLobby(gameId, pendingGame, mode) {
+  const lobby = {
+    playerId: pendingGame.playerId,
+    bulletCount: pendingGame.bulletCount,
+    maxJoiners: pendingGame.maxJoiners,
+    mode,
+    players: [pendingGame.playerId],
+  };
+  pendingGames.delete(gameId);
+  lobbyGames.set(gameId, lobby);
+  return lobby;
+}
+
 function lobbyComponents(gameId, lobby) {
   const buttons = [];
   if (lobby.maxJoiners > 0) {
@@ -87,7 +125,7 @@ function lobbyComponents(gameId, lobby) {
   return [
     {
       type: MessageComponentTypes.TEXT_DISPLAY,
-      content: `<@${lobby.playerId}> opened a roulette game with **${lobby.bulletCount}** bullet${lobby.bulletCount === 1 ? '' : 's'}. **${lobby.players.length}/${lobby.maxJoiners + 1}** player${lobby.players.length === 1 ? '' : 's'} joined: ${lobby.players.map((id) => `<@${id}>`).join(', ')}.\nThe host can start the game at any time.`,
+      content: `<@${lobby.playerId}> opened a roulette game with **${lobby.bulletCount}** bullet${lobby.bulletCount === 1 ? '' : 's'}${lobby.maxJoiners > 0 ? ` (${lobby.mode === 'last_standing' ? 'last person standing' : 'first death'})` : ''}. **${lobby.players.length}/${lobby.maxJoiners + 1}** player${lobby.players.length === 1 ? '' : 's'} joined: ${lobby.players.map((id) => `<@${id}>`).join(', ')}.\nThe host can start the game at any time.`,
     },
     {
       type: MessageComponentTypes.ACTION_ROW,
@@ -187,15 +225,58 @@ export function handleComponent(componentId, req) {
       return ephemeralMessage('Choose between 0 and 6 additional players.');
     }
 
-    const lobby = {
-      playerId,
-      bulletCount: pendingGame.bulletCount,
-      maxJoiners,
-      players: [playerId],
-    };
-    pendingGames.delete(gameId);
-    lobbyGames.set(gameId, lobby);
+    pendingGame.maxJoiners = maxJoiners;
+    if (maxJoiners > 0) {
+      return {
+        response: {
+          type: InteractionResponseType.UPDATE_MESSAGE,
+          data: {
+            flags: InteractionResponseFlags.IS_COMPONENTS_V2,
+            components: [
+              {
+                type: MessageComponentTypes.TEXT_DISPLAY,
+                content: 'Choose when the multiplayer roulette game should end.',
+              },
+              modeSelect(gameId),
+            ],
+          },
+        },
+      };
+    }
 
+    const lobby = createLobby(gameId, pendingGame, 'first_death');
+
+    return {
+      response: {
+        type: InteractionResponseType.UPDATE_MESSAGE,
+        data: {
+          flags: InteractionResponseFlags.IS_COMPONENTS_V2,
+          components: lobbyComponents(gameId, lobby),
+        },
+      },
+    };
+  }
+
+  if (componentId.startsWith(ROULETTE_MODE_PREFIX)) {
+    const gameId = componentId.slice(ROULETTE_MODE_PREFIX.length);
+    const playerId = getUserId(req);
+    const pendingGame = pendingGames.get(gameId);
+    if (
+      !pendingGame
+      || pendingGame.playerId !== playerId
+      || !pendingGame.bulletCount
+      || !Number.isInteger(pendingGame.maxJoiners)
+      || pendingGame.maxJoiners < 1
+    ) {
+      return ephemeralMessage('Only the player who started this multiplayer roulette can choose its mode.');
+    }
+
+    const mode = req.body.data.values?.[0];
+    if (mode !== 'first_death' && mode !== 'last_standing') {
+      return ephemeralMessage('Choose either first death or last person standing.');
+    }
+
+    const lobby = createLobby(gameId, pendingGame, mode);
     return {
       response: {
         type: InteractionResponseType.UPDATE_MESSAGE,
@@ -245,6 +326,9 @@ export function handleComponent(componentId, req) {
     if (playerId !== lobby.playerId) {
       return ephemeralMessage('Only the player who started this roulette can start the game.');
     }
+    if (lobby.mode === 'last_standing' && lobby.players.length < 2) {
+      return ephemeralMessage('Last person standing mode needs at least one other player to join.');
+    }
 
     const chambers = shuffle([
       ...Array(lobby.bulletCount).fill('bullet'),
@@ -253,6 +337,8 @@ export function handleComponent(componentId, req) {
     activeGames.set(gameId, {
       playerId: lobby.playerId,
       players: lobby.players,
+      bulletCount: lobby.bulletCount,
+      mode: lobby.mode,
       currentPlayerIndex: 0,
       chambers,
       playerSurvivedShots: new Map(lobby.players.map((id) => [id, 0])),
@@ -298,7 +384,23 @@ export function handleComponent(componentId, req) {
 
   if (shot === 'bullet') {
     const playerSurvivedShots = game.playerSurvivedShots.get(playerId);
-    activeGames.delete(gameId);
+    let deathOutcome = '';
+    if (game.mode === 'last_standing') {
+      game.players.splice(game.currentPlayerIndex, 1);
+      if (game.players.length === 1) {
+        deathOutcome = `<@${playerId}> is eliminated. 🏆 <@${game.players[0]}> is the last person standing!`;
+        activeGames.delete(gameId);
+      } else {
+        game.currentPlayerIndex %= game.players.length;
+        game.chambers = shuffle([
+          ...Array(game.bulletCount).fill('bullet'),
+          ...Array(7 - game.bulletCount).fill('blank'),
+        ]);
+        deathOutcome = `<@${playerId}> is eliminated. The gun has been reloaded with **${game.bulletCount}** bullet${game.bulletCount === 1 ? '' : 's'} and **${7 - game.bulletCount}** blanks. It's <@${game.players[game.currentPlayerIndex]}>'s turn.`;
+      }
+    } else {
+      activeGames.delete(gameId);
+    }
     return {
       response: {
         type: InteractionResponseType.UPDATE_MESSAGE,
@@ -307,8 +409,13 @@ export function handleComponent(componentId, req) {
           components: [
             {
               type: MessageComponentTypes.TEXT_DISPLAY,
-              content: `<@${playerId}> found a real bullet.\n⠀⠀⠀⠀⢀⣀⣤⣤⣤⣤⣄⡀⠀⠀⠀⠀\n⠀⢀⣤⣾⣿⣾⣿⣿⣿⣿⣿⣿⣷⣄⠀⠀\n⢠⣾⣿⢛⣼⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⡀\n⣾⣯⣷⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧\n⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿\n⣿⡿⠻⢿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠻⢿⡵\n⢸⡇⠀⠀⠉⠛⠛⣿⣿⠛⠛⠉⠀⠀⣿⡇\n⢸⣿⣀⠀⢀⣠⣴⡇⠹⣦⣄⡀⠀⣠⣿⡇\n⠈⠻⠿⠿⣟⣿⣿⣦⣤⣼⣿⣿⠿⠿⠟⠀\n⠀⠀⠀⠀⠸⡿⣿⣿⢿⡿⢿⠇⠀⠀⠀⠀\n⠀⠀⠀⠀⠀⠀⠈⠁⠈⠁⠀⠀⠀⠀\n⠀⠀⠀⠀𖦏 **𝖸𝗈𝗎 𝖣𝗂𝖾𝖽** 𖦏\n ☠︎ You survived **${playerSurvivedShots}** blank${playerSurvivedShots === 1 ? '' : 's'} before dying ☠︎ \n💥 **${game.survivedShots}** shot${game.survivedShots === 1 ? '' : 's'} were survived in total ︎💥`,
+              content: `<@${playerId}> found a real bullet.\n⠀⠀⠀⠀⢀⣀⣤⣤⣤⣤⣄⡀⠀⠀⠀⠀\n⠀⢀⣤⣾⣿⣾⣿⣿⣿⣿⣿⣿⣷⣄⠀⠀\n⢠⣾⣿⢛⣼⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⡀\n⣾⣯⣷⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧\n⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿\n⣿⡿⠻⢿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠻⢿⡵\n⢸⡇⠀⠀⠉⠛⠛⣿⣿⠛⠛⠉⠀⠀⣿⡇\n⢸⣿⣀⠀⢀⣠⣴⡇⠹⣦⣄⡀⠀⣠⣿⡇\n⠈⠻⠿⠿⣟⣿⣿⣦⣤⣼⣿⣿⠿⠿⠟⠀\n⠀⠀⠀⠀⠸⡿⣿⣿⢿⡿⢿⠇⠀⠀⠀⠀\n⠀⠀⠀⠀⠀⠀⠈⠁⠈⠁⠀⠀⠀⠀\n𖦏 **<@${playerId}> 𝖣𝗂𝖾𝖽** 𖦏\n ☠︎ <@${playerId}> survived **${playerSurvivedShots}** blank${playerSurvivedShots === 1 ? '' : 's'} before dying ☠︎ \n💥 **${game.survivedShots}** shot${game.survivedShots === 1 ? '' : 's'} were survived in total ︎💥`,
             },
+            ...(deathOutcome ? [{
+              type: MessageComponentTypes.TEXT_DISPLAY,
+              content: deathOutcome,
+            }] : []),
+            ...(game.mode === 'last_standing' && game.players.length > 1 ? [shootButton(gameId)] : []),
           ],
         },
       },

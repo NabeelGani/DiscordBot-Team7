@@ -16,6 +16,7 @@ import {
 import {
   ROULETTE_BUTTON_PREFIX,
   ROULETTE_JOIN_PREFIX,
+  ROULETTE_MODE_PREFIX,
   ROULETTE_PLAYERS_PREFIX,
   ROULETTE_SELECT_PREFIX,
   ROULETTE_START_PREFIX,
@@ -52,6 +53,7 @@ const componentHandlers = {
   [SELECT_CHOICE_PREFIX]: handleChallengeComponent,
   [ROULETTE_BUTTON_PREFIX]: handleRouletteComponent,
   [ROULETTE_JOIN_PREFIX]: handleRouletteComponent,
+  [ROULETTE_MODE_PREFIX]: handleRouletteComponent,
   [ROULETTE_PLAYERS_PREFIX]: handleRouletteComponent,
   [ROULETTE_SELECT_PREFIX]: handleRouletteComponent,
   [ROULETTE_START_PREFIX]: handleRouletteComponent,
