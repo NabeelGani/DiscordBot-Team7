@@ -10,6 +10,7 @@ import {
 } from 'discord-interactions';
 import { getRandomEmoji, DiscordRequest } from '../utils.js';
 import { getShuffledOptions, getResult } from './game.js';
+import { handleCommand as handleNabeel } from '../commands/nabeel.js';
 
 // Create an express app
 const app = express();
@@ -193,6 +194,10 @@ app.post('/interactions', verifyKeyMiddleware(process.env.PUBLIC_KEY), async fun
           ],
         },
       });
+    }
+
+    if (name === 'nabeel') {
+      return res.send(handleNabeel(req));
     }
 
     console.error(`unknown command: ${name}`);

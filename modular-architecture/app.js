@@ -18,6 +18,12 @@ app.get('/', (req, res) => {
   res.send('Discord bot is running. Use /interactions for Discord callbacks.');
 });
 
+// //temporary logger to figure out bug
+// app.use((req, res, next) => {
+//   console.log('incoming request:', req.method, req.url);
+//   next();
+// });
+
 /**
  * Interactions endpoint URL where Discord will send HTTP requests
  * Parse request body and verifies incoming requests using discord-interactions package
@@ -26,6 +32,9 @@ app.post('/interactions', verifyKeyMiddleware(process.env.PUBLIC_KEY), async fun
   // Discord uses the interaction type to distinguish pings, slash commands,
   // component clicks, modal submissions, and other interaction payloads.
   const { type } = req.body;
+
+  // //temporary
+  // console.log('verified interaction, type:', type, 'name:', req.body.data?.name);
 
   /**
    * Handle verification requests
