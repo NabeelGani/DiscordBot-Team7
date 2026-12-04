@@ -231,7 +231,7 @@ test('roulette death reports the player blank count and total survived shots', (
 
     const death = handleComponent(shootId, interaction(gameId, 'host'));
     const message = death.response.data.components[0].content;
-    assert.match(message, /You survived \*\*6\*\* blanks before dying/);
+    assert.match(message, /<@host> survived \*\*6\*\* blanks before dying/);
     assert.match(message, /\*\*6\*\* shots were survived in total/);
   } finally {
     Math.random = originalRandom;
