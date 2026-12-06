@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
-import { InteractionResponseFlags, InteractionResponseType } from 'discord-interactions';
+import {
+  InteractionResponseFlags,
+  InteractionResponseType,
+  MessageComponentTypes,
+} from 'discord-interactions';
 
 import {
   MAFIA_ACTION_PREFIX,
@@ -17,9 +21,19 @@ import {
   handleComponent,
 } from '../commands/mafia.js';
 import { handleCommand as handleBaby } from '../commands/baby.js';
+import { handleCommand as handleElsa } from '../commands/elsa.js';
+import {
+  ROULETTE_BUTTON_PREFIX,
+  ROULETTE_JOIN_PREFIX,
+  ROULETTE_PLAYERS_PREFIX,
+  ROULETTE_START_PREFIX,
+  handleCommand as handleRoulette,
+  handleComponent as handleRouletteComponent,
+} from '../commands/roulette.js';
 import { WATER_INTERVAL_INPUT_ID, handleModalSubmit } from '../commands/water.js';
 
 let counter = 0;
+let rouletteCounter = 0;
 const NIGHT_ROLES = ['Mafia', 'Doctor', 'Detective'];
 
 // Simulates a click; no channel_id means nothing is sent to Discord
@@ -74,6 +88,35 @@ function playNight(game, pickList) {
   const result = content(click(MAFIA_RESOLVE_PREFIX, game.gameId, 'p0'));
   const killed = /<@(p\d+)> was eliminated overnight/.exec(result)?.[1];
   return alive.filter((id) => id !== killed);
+}
+
+function rouletteInteraction(gameId, userId, values) {
+  return { body: { id: gameId, member: { user: { id: userId } }, data: { values } } };
+}
+
+function setupRouletteLobby(bulletCount, maxJoiners, mode = 'first_death') {
+  rouletteCounter += 1;
+  const gameId = `fuzz-roulette-${rouletteCounter}`;
+  const setup = handleRoulette(rouletteInteraction(gameId, 'host'));
+  const bulletSelectId = setup.data.components[1].components[0].custom_id;
+  const bulletResult = handleRouletteComponent(
+    bulletSelectId,
+    rouletteInteraction(gameId, 'host', [String(bulletCount)]),
+  );
+  const playerSelectId = bulletResult.response.data.components[1].components[0].custom_id;
+  const playerResult = handleRouletteComponent(
+    playerSelectId,
+    rouletteInteraction(gameId, 'host', [String(maxJoiners)]),
+  );
+
+  if (maxJoiners === 0) return { gameId, lobbyResponse: playerResult };
+
+  const modeSelectId = playerResult.response.data.components[1].components[0].custom_id;
+  const lobbyResponse = handleRouletteComponent(
+    modeSelectId,
+    rouletteInteraction(gameId, 'host', [mode]),
+  );
+  return { gameId, lobbyResponse };
 }
 
 test('fuzz: role counts match the rules for every lobby size', () => {
@@ -240,6 +283,122 @@ test('fuzz: baby rejects unknown genders, including object property names', () =
     const reply = handleBaby(babyReq(letter, gender));
     assert.equal(reply.data.content, 'Choose boy, girl, or gender-neutral names.');
     assert.equal(reply.data.flags, InteractionResponseFlags.EPHEMERAL);
+  }));
+});
+
+// ---------- elsa.js ----------
+test('fuzz: Elsa always returns the same valid component response', () => {
+  fc.assert(fc.property(fc.array(fc.jsonValue(), { maxLength: 10 }), (args) => {
+    const reply = handleElsa(...args);
+    assert.equal(reply.type, InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE);
+    assert.equal(reply.data.flags, InteractionResponseFlags.IS_COMPONENTS_V2);
+    assert.deepEqual(reply.data.components, [{
+      type: MessageComponentTypes.TEXT_DISPLAY,
+      content: 'Ribbit Ribbit 🐸',
+    }]);
+  }));
+});
+
+// ---------- roulette.js ----------
+test('fuzz: roulette setup respects generated bullet, player, and mode selections', () => {
+  fc.assert(fc.property(
+    fc.integer({ min: 1, max: 6 }),
+    fc.integer({ min: 0, max: 6 }),
+    fc.constantFrom('first_death', 'last_standing'),
+    (bulletCount, maxJoiners, mode) => {
+      const { gameId, lobbyResponse } = setupRouletteLobby(bulletCount, maxJoiners, mode);
+      const components = lobbyResponse.response.data.components;
+      assert.match(components[0].content, new RegExp(`\\*\\*${bulletCount}\\*\\* bullet`));
+      assert.match(components[0].content, new RegExp(`1/${maxJoiners + 1}`));
+      if (maxJoiners === 0) {
+        assert.equal(components[1].components.length, 1);
+        assert.equal(components[1].components[0].custom_id, `${ROULETTE_START_PREFIX}${gameId}`);
+      } else {
+        assert.match(components[0].content, new RegExp(mode === 'last_standing' ? 'last person standing' : 'first death'));
+        assert.deepEqual(
+          components[1].components.map(({ custom_id }) => custom_id),
+          [`${ROULETTE_JOIN_PREFIX}${gameId}`, `${ROULETTE_START_PREFIX}${gameId}`],
+        );
+      }
+    },
+  ));
+});
+
+test('fuzz: invalid roulette bullet selections are rejected without advancing setup', () => {
+  const invalidValue = fc.oneof(
+    fc.constant(undefined),
+    fc.constant(false),
+    fc.integer({ min: -100, max: 0 }),
+    fc.integer({ min: 7, max: 100 }),
+    fc.double({ min: -100, max: 100, noNaN: true }).filter(
+      (value) => !Number.isInteger(value) || value < 1 || value > 6,
+    ),
+    fc.string({ maxLength: 12 }).filter(
+      (value) => !Number.isInteger(Number(value)) || Number(value) < 1 || Number(value) > 6,
+    ),
+  );
+
+  fc.assert(fc.property(invalidValue, (value) => {
+    rouletteCounter += 1;
+    const gameId = `fuzz-roulette-invalid-${rouletteCounter}`;
+    const setup = handleRoulette(rouletteInteraction(gameId, 'host'));
+    const bulletSelectId = setup.data.components[1].components[0].custom_id;
+    const rejected = handleRouletteComponent(
+      bulletSelectId,
+      rouletteInteraction(gameId, 'host', [value]),
+    );
+    assert.ok(rejected.response.data.flags & InteractionResponseFlags.EPHEMERAL);
+    assert.match(rejected.response.data.components[0].content, /Choose between 1 and 6 bullets/);
+
+    const accepted = handleRouletteComponent(
+      bulletSelectId,
+      rouletteInteraction(gameId, 'host', ['1']),
+    );
+    assert.equal(accepted.response.type, InteractionResponseType.UPDATE_MESSAGE);
+    assert.equal(accepted.response.data.components[1].components[0].custom_id, `${ROULETTE_PLAYERS_PREFIX}${gameId}`);
+  }));
+});
+
+test('fuzz: roulette chambers contain the selected bullet count', () => {
+  fc.assert(fc.property(fc.integer({ min: 1, max: 6 }), (bulletCount) => {
+    const blankCount = 7 - bulletCount;
+    const { gameId, lobbyResponse } = setupRouletteLobby(bulletCount, 0);
+    const startId = lobbyResponse.response.data.components[1].components[0].custom_id;
+    const originalRandom = Math.random;
+    const shuffleDraws = Array.from({ length: 6 }, (_, index) => {
+      const chamberIndex = 6 - index;
+      const swapIndex = chamberIndex >= blankCount ? index : chamberIndex;
+      return (swapIndex + 0.5) / (chamberIndex + 1);
+    });
+    let randomCalls = 0;
+    Math.random = () => (randomCalls < shuffleDraws.length ? shuffleDraws[randomCalls++] : 0);
+    try {
+      const started = handleRouletteComponent(startId, rouletteInteraction(gameId, 'host'));
+      const shootId = `${ROULETTE_BUTTON_PREFIX}${gameId}`;
+      assert.equal(started.response.data.components[1].components[0].custom_id, shootId);
+
+      for (let shot = 0; shot < blankCount; shot += 1) {
+        const result = handleRouletteComponent(shootId, rouletteInteraction(gameId, 'host'));
+        const content = result.response.data.components[0].content;
+        const blanksRemaining = blankCount - shot - 1;
+        const chambersRemaining = 6 - shot;
+        assert.match(content, /got a blank/);
+        assert.match(
+          content,
+          new RegExp(`\\*\\*${blanksRemaining}\\*\\* blanks? and \\\*\\*${chambersRemaining}\\*\\* chambers? remain`),
+        );
+      }
+
+      const death = handleRouletteComponent(shootId, rouletteInteraction(gameId, 'host'));
+      const deathContent = death.response.data.components[0].content;
+      assert.match(deathContent, /found a real bullet/);
+      assert.match(deathContent, new RegExp(`survived \\\*\\*${blankCount}\\*\\* blanks? before dying`));
+      assert.match(deathContent, new RegExp(`\\*\\*${blankCount}\\*\\* shots? were survived in total`));
+      const ended = handleRouletteComponent(shootId, rouletteInteraction(gameId, 'host'));
+      assert.match(ended.response.data.components[0].content, /no longer active/);
+    } finally {
+      Math.random = originalRandom;
+    }
   }));
 });
 
