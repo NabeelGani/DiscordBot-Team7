@@ -13,6 +13,7 @@ export const WATER_INTERVAL_INPUT_ID = 'water_interval_minutes';
 
 const MIN_INTERVAL_MINUTES = 1;
 const MAX_INTERVAL_MINUTES = 1440;
+const WATER_BOT_PERMISSIONS = '19456';
 const activeReminders = new Map();
 
 export const command = {
@@ -20,7 +21,7 @@ export const command = {
   description: 'Get a reminder to drink water',
   type: 1,
   integration_types: [0, 1],
-  contexts: [0, 1, 2],
+  contexts: [0],
 };
 
 function getUserId(req) {
@@ -62,7 +63,50 @@ async function updateOriginalResponse(req, data) {
   });
 }
 
-export function handleCommand() {
+function botInstallButton(req) {
+  const applicationId = req.body.application_id;
+
+  if (!applicationId) {
+    throw new Error('Missing interaction application ID.');
+  }
+
+  const installUrl = new URL('https://discord.com/oauth2/authorize');
+  installUrl.searchParams.set('client_id', applicationId);
+  installUrl.searchParams.set('scope', 'bot applications.commands');
+  installUrl.searchParams.set('permissions', WATER_BOT_PERMISSIONS);
+
+  if (req.body.guild_id) {
+    installUrl.searchParams.set('guild_id', req.body.guild_id);
+    installUrl.searchParams.set('disable_guild_select', 'true');
+  }
+
+  return {
+    type: MessageComponentTypes.ACTION_ROW,
+    components: [
+      {
+        type: MessageComponentTypes.BUTTON,
+        style: ButtonStyleTypes.LINK,
+        label: 'Add bot to this server',
+        url: installUrl.toString(),
+      },
+    ],
+  };
+}
+
+export function handleCommand(req) {
+  const guildInstallId = req.body.authorizing_integration_owners?.['0'];
+
+  if (!guildInstallId) {
+    return {
+      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+      data: {
+        flags: InteractionResponseFlags.EPHEMERAL,
+        content: 'To start water reminders here, add the bot to this server, then run `/water` again.',
+        components: [botInstallButton(req)],
+      },
+    };
+  }
+
   return {
     type: InteractionResponseType.MODAL,
     data: {

@@ -7,8 +7,14 @@ import {
   WATER_MODAL_ID,
 } from '../commands/water.js';
 
+import {
+  handleModalSubmit as handleFormatModalSubmit,
+  FORMAT_MODAL_ID,
+} from '../commands/format.js';
+
 const modalHandlers = {
   [TEST_MODAL_ID]: handleTestModalSubmit,
+  [FORMAT_MODAL_ID]: handleFormatModalSubmit,
   [WATER_MODAL_ID]: handleWaterModalSubmit,
 };
 

@@ -17,6 +17,7 @@ function modalSubmission(value, userId = 'water-user') {
     body: {
       application_id: 'water-app',
       channel_id: 'water-channel',
+      guild_id: 'water-guild',
       member: { user: { id: userId } },
       token: 'interaction-token',
       data: {
@@ -34,11 +35,42 @@ function modalSubmission(value, userId = 'water-user') {
 test('water command is registered and asks for a reminder interval', () => {
   assert.ok(ALL_COMMANDS.some((registeredCommand) => registeredCommand.name === 'water'));
 
-  const response = handleCommand();
+  const response = handleCommand({
+    body: {
+      guild_id: 'water-guild',
+      authorizing_integration_owners: { '0': 'water-guild' },
+    },
+  });
   assert.equal(command.name, 'water');
+  assert.deepEqual(command.integration_types, [0, 1]);
+  assert.deepEqual(command.contexts, [0]);
   assert.equal(response.type, InteractionResponseType.MODAL);
   assert.equal(response.data.custom_id, WATER_MODAL_ID);
   assert.equal(response.data.components[0].components[0].custom_id, WATER_INTERVAL_INPUT_ID);
+});
+
+test('water command prompts users to add the bot when it is not installed in the server', () => {
+  const response = handleCommand({
+    body: {
+      application_id: 'water-app',
+      guild_id: 'water-guild',
+      authorizing_integration_owners: { '1': 'water-user' },
+    },
+  });
+
+  assert.equal(response.type, InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE);
+  assert.equal(response.data.flags, InteractionResponseFlags.EPHEMERAL);
+  assert.match(response.data.content, /add the bot to this server/);
+  const button = response.data.components[0].components[0];
+  assert.equal(button.style, 5);
+  const installUrl = new URL(button.url);
+  assert.equal(installUrl.origin, 'https://discord.com');
+  assert.equal(installUrl.pathname, '/oauth2/authorize');
+  assert.equal(installUrl.searchParams.get('client_id'), 'water-app');
+  assert.equal(installUrl.searchParams.get('scope'), 'bot applications.commands');
+  assert.equal(installUrl.searchParams.get('permissions'), '19456');
+  assert.equal(installUrl.searchParams.get('guild_id'), 'water-guild');
+  assert.equal(installUrl.searchParams.get('disable_guild_select'), 'true');
 });
 
 test('water reminder interval must be a whole number between 1 and 1440 minutes', () => {
