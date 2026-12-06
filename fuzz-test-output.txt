@@ -1,0 +1,11 @@
+✔ fuzz: arbitrary component ID strings do not crash (30.911497ms)
+✔ fuzz: unknown answer sessions return null (14.486501ms)
+✔ fuzz: unknown next-question sessions return null (7.734227ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 168.948209

@@ -4,6 +4,7 @@ import {
   InteractionResponseType,
   MessageComponentTypes,
 } from 'discord-interactions';
+import { DiscordRequest } from '../utils.js';
 
 export const MAFIA_JOIN_PREFIX = 'mafia_join_';
 export const MAFIA_LEAVE_PREFIX = 'mafia_leave_';
@@ -108,7 +109,58 @@ function phaseText(game, phase, updateText = '') {
   const instructions = phase === 'night'
     ? 'Living Mafia, Doctor, and Detective players submit their actions.'
     : 'Discuss, then each living player votes to eliminate someone.';
-  return `**${heading}**\nLiving players: ${playersIn(game, game.alive)}\n${instructions}${updateText ? `\n${updateText}` : ''}`;
+  let status;
+  if (phase === 'night') {
+    const mafiaCount = livingMafia(game).length;
+    const mafiaSubmitted = livingMafia(game).filter((id) => game.night.mafiaVotes.has(id)).length;
+    const doctorAlive = [...game.alive].some((id) => game.roles.get(id) === 'Doctor');
+    const detectiveAlive = [...game.alive].some((id) => game.roles.get(id) === 'Detective');
+    const doctorStatus = !doctorAlive ? 'Not needed' : game.night.doctorTarget ? 'Submitted' : 'Waiting';
+    const detectiveStatus = !detectiveAlive ? 'Not needed' : game.night.detectiveTarget ? 'Submitted' : 'Waiting';
+    status = [
+      '**Night action status**',
+      `Mafia: ${mafiaSubmitted}/${mafiaCount} submitted`,
+      `Doctor: ${doctorStatus}`,
+      `Detective: ${detectiveStatus}`,
+      nightIsComplete(game)
+        ? 'Everyone is ready. The host can resolve the night.'
+        : 'Waiting for the remaining actions.',
+    ].join('\n');
+  } else {
+    const voteCount = [...game.votes.keys()].filter((id) => game.alive.has(id)).length;
+    status = [
+      '**Day vote status**',
+      `Votes: ${voteCount}/${game.alive.size} submitted`,
+      voteCount === game.alive.size
+        ? 'Everyone has voted. The host can resolve the vote.'
+        : 'Waiting for the remaining votes.',
+    ].join('\n');
+  }
+  return `**${heading}**\nLiving players: ${playersIn(game, game.alive)}\n${instructions}\n\n${status}${updateText ? `\n\n${updateText}` : ''}`;
+}
+
+function updatePhaseAfterChoice(req, game) {
+  return async () => {
+    const channelId = req.body.channel_id;
+    if (!channelId) return;
+    const data = {
+      content: phaseText(game, game.phase),
+      components: playerControls(game, game.phase),
+    };
+    if (game.statusMessageId) {
+      await DiscordRequest(`channels/${channelId}/messages/${game.statusMessageId}`, {
+        method: 'PATCH',
+        body: data,
+      });
+      return;
+    }
+    const response = await DiscordRequest(`channels/${channelId}/messages`, {
+      method: 'POST',
+      body: data,
+    });
+    const message = await response.json();
+    game.statusMessageId = message.id;
+  };
 }
 
 function shuffle(items) {
@@ -208,6 +260,7 @@ export function handleCommand(req) {
     alive: new Set(),
     night: null,
     votes: new Map(),
+    statusMessageId: null,
   };
   games.set(game.id, game);
   return { type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE, data: { content: lobbyText(game), components: lobbyControls(game) } };
@@ -249,6 +302,13 @@ function handleAction(game, player) {
   if (!['Mafia', 'Doctor', 'Detective'].includes(role)) {
     return whisper('Your role has no night action. Wait for the day vote.');
   }
+  if (
+    (role === 'Mafia' && game.night.mafiaVotes.has(player.id))
+    || (role === 'Doctor' && game.night.doctorTarget !== null)
+    || (role === 'Detective' && game.night.detectiveTarget !== null)
+  ) {
+    return whisper('Your night choice is already locked. You cannot change it this night.');
+  }
   const options = targetOptions(game, player.id, role);
   const prompts = {
     Mafia: 'Choose someone to eliminate',
@@ -266,21 +326,39 @@ function handleNightTarget(game, player, req) {
     return whisper('Choose a valid living player for your action.');
   }
   if (role === 'Mafia') {
+    if (game.night.mafiaVotes.has(player.id)) {
+      return whisper('Your Mafia choice is already locked. You cannot change it this night.');
+    }
     game.night.mafiaVotes.set(player.id, targetId);
-    return whisper('Your Mafia vote has been recorded.');
+    return {
+      ...whisper('Choice locked: your Mafia target has been recorded and cannot be changed.'),
+      afterResponse: updatePhaseAfterChoice(req, game),
+    };
   }
   if (role === 'Doctor') {
+    if (game.night.doctorTarget !== null) {
+      return whisper('Your protection choice is already locked. You cannot change it this night.');
+    }
     game.night.doctorTarget = targetId;
-    return whisper('Your protection choice has been recorded.');
+    return {
+      ...whisper('Choice locked: your protection target has been recorded and cannot be changed.'),
+      afterResponse: updatePhaseAfterChoice(req, game),
+    };
   }
   if (role === 'Detective') {
+    if (game.night.detectiveTarget !== null) {
+      return whisper('Your investigation choice is already locked. You cannot change it this night.');
+    }
     game.night.detectiveTarget = targetId;
-    return whisper(`${mention(targetId)} is ${game.roles.get(targetId) === 'Mafia' ? '**Mafia**' : 'not Mafia'}.`);
+    return {
+      ...whisper(`Choice locked: ${mention(targetId)} is ${game.roles.get(targetId) === 'Mafia' ? '**Mafia**' : 'not Mafia'}.`),
+      afterResponse: updatePhaseAfterChoice(req, game),
+    };
   }
   return whisper('Your role has no night action.');
 }
 
-function handleResolveNight(game, player) {
+function handleResolveNight(game, player, req) {
   if (player.id !== game.hostId) return whisper('Only the host can resolve the night.');
   if (game.phase !== 'night') return whisper('It is not night right now.');
   if (!nightIsComplete(game)) return whisper('Wait for every living Mafia, Doctor, and Detective to act.');
@@ -299,12 +377,18 @@ function handleResolveNight(game, player) {
   if (winningSide) return finish(game, winningSide, result);
   game.phase = 'day';
   game.votes.clear();
-  return update(phaseText(game, 'day', result), playerControls(game, 'day'));
+  return {
+    ...update(phaseText(game, 'day', result), playerControls(game, 'day')),
+    afterResponse: updatePhaseAfterChoice(req, game),
+  };
 }
 
 function handleVote(game, player) {
   if (game.phase !== 'day') return whisper('Voting is only available during the day.');
   if (!game.alive.has(player.id)) return whisper('Eliminated players cannot vote.');
+  if (game.votes.has(player.id)) {
+    return whisper('Your vote is already locked. You cannot change it until the next phase.');
+  }
   return whisper('Choose a player to vote out', targetMenu(
     MAFIA_VOTE_TARGET_PREFIX,
     game,
@@ -319,11 +403,17 @@ function handleVoteTarget(game, player, req) {
   if (!targetOptions(game, player.id, 'Vote').some(({ id }) => id === targetId)) {
     return whisper('Choose a different living player.');
   }
+  if (game.votes.has(player.id)) {
+    return whisper('Your vote is already locked. You cannot change it.');
+  }
   game.votes.set(player.id, targetId);
-  return whisper('Your vote is recorded. You can change it until the host resolves the vote.');
+  return {
+    ...whisper('Choice locked: your vote has been recorded and cannot be changed.'),
+    afterResponse: updatePhaseAfterChoice(req, game),
+  };
 }
 
-function handleResolveVote(game, player) {
+function handleResolveVote(game, player, req) {
   if (player.id !== game.hostId) return whisper('Only the host can resolve the vote.');
   if (game.phase !== 'day') return whisper('Voting is not open right now.');
   if (game.votes.size < game.alive.size) return whisper('Wait for every living player to vote.');
@@ -341,7 +431,10 @@ function handleResolveVote(game, player) {
   game.phase = 'night';
   game.round += 1;
   game.night = { mafiaVotes: new Map(), doctorTarget: null, detectiveTarget: null };
-  return update(phaseText(game, 'night', result), playerControls(game, 'night'));
+  return {
+    ...update(phaseText(game, 'night', result), playerControls(game, 'night')),
+    afterResponse: updatePhaseAfterChoice(req, game),
+  };
 }
 
 export function handleComponent(componentId, req) {
@@ -368,8 +461,8 @@ export function handleComponent(componentId, req) {
   }
   if (prefix === MAFIA_ACTION_PREFIX) return handleAction(game, player);
   if (prefix === MAFIA_TARGET_PREFIX) return handleNightTarget(game, player, req);
-  if (prefix === MAFIA_RESOLVE_PREFIX) return handleResolveNight(game, player);
+  if (prefix === MAFIA_RESOLVE_PREFIX) return handleResolveNight(game, player, req);
   if (prefix === MAFIA_VOTE_PREFIX) return handleVote(game, player);
   if (prefix === MAFIA_VOTE_TARGET_PREFIX) return handleVoteTarget(game, player, req);
-  return handleResolveVote(game, player);
+  return handleResolveVote(game, player, req);
 }

@@ -111,6 +111,13 @@ test('mafia command requires four players and completes a full multiplayer game'
   const investigation = await chooseNightTarget(gameId, detectiveId, mafiaId);
   assert.match(investigation.data.content, /is \*\*Mafia\*\*/);
 
+  const changedNightChoice = await chooseNightTarget(
+    gameId,
+    detectiveId,
+    townTarget,
+  );
+  assert.match(changedNightChoice.data.content, /already locked|cannot change/i);
+
   const day = await click(
     `${MAFIA_RESOLVE_PREFIX}${gameId}`,
     interaction(gameId, players[0]),
@@ -121,8 +128,15 @@ test('mafia command requires four players and completes a full multiplayer game'
 
   for (const playerId of players) {
     const vote = await chooseVote(gameId, playerId, playerId === mafiaId ? townTarget : mafiaId);
-    assert.match(vote.data.content, /vote is recorded/);
+    assert.match(vote.data.content, /Choice locked.*vote/i);
   }
+
+  const changedVote = await chooseVote(
+    gameId,
+    players[0],
+    players[0] === mafiaId ? townTarget : mafiaId,
+  );
+  assert.match(changedVote.data.content, /already locked|cannot change/i);
 
   const result = await click(
     `${MAFIA_RESOLVE_VOTE_PREFIX}${gameId}`,

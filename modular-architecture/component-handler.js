@@ -16,6 +16,7 @@ import {
 import {
   ROULETTE_BUTTON_PREFIX,
   ROULETTE_JOIN_PREFIX,
+  ROULETTE_MODE_PREFIX,
   ROULETTE_PLAYERS_PREFIX,
   ROULETTE_SELECT_PREFIX,
   ROULETTE_START_PREFIX,
@@ -39,6 +40,10 @@ import {
   MAFIA_VOTE_TARGET_PREFIX,
   handleComponent as handleMafiaComponent,
 } from '../commands/mafia.js';
+import {
+  FLASHCARDS_COMPONENT_PREFIX,
+  handleComponent as handleFlashcardsComponent,
+} from '../commands/flashcards.js';
 
 // Create a Map to quickly get our handler by ID
 const componentHandlers = {
@@ -48,6 +53,7 @@ const componentHandlers = {
   [SELECT_CHOICE_PREFIX]: handleChallengeComponent,
   [ROULETTE_BUTTON_PREFIX]: handleRouletteComponent,
   [ROULETTE_JOIN_PREFIX]: handleRouletteComponent,
+  [ROULETTE_MODE_PREFIX]: handleRouletteComponent,
   [ROULETTE_PLAYERS_PREFIX]: handleRouletteComponent,
   [ROULETTE_SELECT_PREFIX]: handleRouletteComponent,
   [ROULETTE_START_PREFIX]: handleRouletteComponent,
@@ -62,6 +68,7 @@ const componentHandlers = {
   [MAFIA_VOTE_PREFIX]: handleMafiaComponent,
   [MAFIA_RESOLVE_VOTE_PREFIX]: handleMafiaComponent,
   [MAFIA_RESOLVE_PREFIX]: handleMafiaComponent,
+  [FLASHCARDS_COMPONENT_PREFIX]: handleFlashcardsComponent,
 };
 
 // Looks up handlers by matching IDs that match exactly or that startWith the key

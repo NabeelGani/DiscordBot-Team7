@@ -7,3 +7,9 @@ Group 7 Definition of Done:
 - [ ] Code has been merged into main branch
 - [ ] Pull request tells others what the code/feature they are adding does
 - [ ] Relevant documentation is updated
+- [ ] New code has tests covering its functionality and key error cases
+- [ ] Person assigned for validation is notified of the work item's completion
+- [ ] Bugs or issues found during validation are reported to the creator to be fixed and retested after updates
+- [ ] Issues are moved into 'Done' field after implementation and validation are finished respectively
+- [ ] Tasks have proper Story Points estimate when created and are decreased to 0 over the course of implementation and validation
+- [ ] Issues have labelled priority, size, start & end dates
