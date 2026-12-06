@@ -133,93 +133,92 @@ export function handleCommand(req) {
   };
 }
 
-export function handleModalSubmit(req) {
-  const userId = getUserId(req);
-  const channelId = req.body.channel_id;
+function ephemeralReply(content) {
+  return {
+    type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+    data: { flags: InteractionResponseFlags.EPHEMERAL, content },
+  };
+}
+
+function readIntervalMinutes(req) {
   const input = req.body.data.components
     .flatMap((actionRow) => actionRow.components)
     .find((component) => component.custom_id === WATER_INTERVAL_INPUT_ID);
-  const intervalMinutes = Number(input?.value);
+  return Number(input?.value);
+}
 
-  if (
-    !Number.isInteger(intervalMinutes)
-    || intervalMinutes < MIN_INTERVAL_MINUTES
-    || intervalMinutes > MAX_INTERVAL_MINUTES
-  ) {
-    return {
-      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-      data: {
-        flags: InteractionResponseFlags.EPHEMERAL,
-        content: `Enter a whole number between ${MIN_INTERVAL_MINUTES} and ${MAX_INTERVAL_MINUTES} minutes.`,
-      },
-    };
+function isValidInterval(minutes) {
+  return Number.isInteger(minutes)
+    && minutes >= MIN_INTERVAL_MINUTES
+    && minutes <= MAX_INTERVAL_MINUTES;
+}
+
+function startReminderTimer(reminderId, channelId, userId, intervalMs) {
+  const timer = setInterval(async () => {
+    if (!activeReminders.has(reminderId)) return;
+
+    try {
+      await DiscordRequest(`channels/${channelId}/messages`, {
+        method: 'POST',
+        body: {
+          content: `<@${userId}>`,
+          embeds: [
+            waterEmbed('Time to hydrate', 'Take a moment to drink some water.'),
+          ],
+          components: [cancelButton(reminderId)],
+          allowed_mentions: { users: [userId] },
+        },
+      });
+    } catch (error) {
+      console.error(`Failed to send water reminder to ${userId}:`, error);
+      clearInterval(timer);
+      activeReminders.delete(reminderId);
+    }
+  }, intervalMs);
+
+  activeReminders.set(reminderId, { userId, timer });
+}
+
+async function confirmReminders(req, reminderId, userId, intervalMinutes) {
+  try {
+    await updateOriginalResponse(req, {
+      embeds: [
+        waterEmbed(
+          'Water reminders are on',
+          `I’ll post a reminder in this channel every **${intervalMinutes} minute${intervalMinutes === 1 ? '' : 's'}**.`,
+        ),
+      ],
+      components: [cancelButton(reminderId)],
+    });
+  } catch (error) {
+    console.error(`Failed to confirm water reminders for ${userId}:`, error);
   }
+}
 
+export function handleModalSubmit(req) {
+  const userId = getUserId(req);
+  const channelId = req.body.channel_id;
+  const intervalMinutes = readIntervalMinutes(req);
+
+  if (!isValidInterval(intervalMinutes)) {
+    return ephemeralReply(`Enter a whole number between ${MIN_INTERVAL_MINUTES} and ${MAX_INTERVAL_MINUTES} minutes.`);
+  }
   if (!channelId) {
-    return {
-      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-      data: {
-        flags: InteractionResponseFlags.EPHEMERAL,
-        content: 'Use `/water` in a server channel so I know where to post reminders.',
-      },
-    };
+    return ephemeralReply('Use `/water` in a server channel so I know where to post reminders.');
   }
-
   if (!userId) {
-    return {
-      type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-      data: {
-        flags: InteractionResponseFlags.EPHEMERAL,
-        content: 'I could not identify your Discord account, so I could not start reminders.',
-      },
-    };
+    return ephemeralReply('I could not identify your Discord account, so I could not start reminders.');
   }
 
   const reminderId = randomUUID();
-  const intervalMs = intervalMinutes * 60 * 1000;
   return {
     response: {
       type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
       data: { flags: InteractionResponseFlags.EPHEMERAL },
     },
     afterResponse: async () => {
-      const timer = setInterval(async () => {
-        if (!activeReminders.has(reminderId)) return;
-
-        try {
-          await DiscordRequest(`channels/${channelId}/messages`, {
-            method: 'POST',
-            body: {
-              content: `<@${userId}>`,
-              embeds: [
-                waterEmbed('Time to hydrate', 'Take a moment to drink some water.'),
-              ],
-              components: [cancelButton(reminderId)],
-              allowed_mentions: { users: [userId] },
-            },
-          });
-        } catch (error) {
-          console.error(`Failed to send water reminder to ${userId}:`, error);
-          clearInterval(timer);
-          activeReminders.delete(reminderId);
-        }
-      }, intervalMs);
-
-      activeReminders.set(reminderId, { userId, timer });
-
-      try {
-        await updateOriginalResponse(req, {
-          embeds: [
-            waterEmbed(
-              'Water reminders are on',
-              `I’ll post a reminder in this channel every **${intervalMinutes} minute${intervalMinutes === 1 ? '' : 's'}**.`,
-            ),
-          ],
-          components: [cancelButton(reminderId)],
-        });
-      } catch (error) {
-        console.error(`Failed to confirm water reminders for ${userId}:`, error);
-      }
+      startReminderTimer(reminderId, channelId, userId, intervalMinutes * 60 * 1000);
+      await confirmReminders(req, reminderId, userId, intervalMinutes);
     },
   };
 }
