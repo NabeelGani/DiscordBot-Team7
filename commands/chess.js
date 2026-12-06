@@ -170,6 +170,113 @@ function kingInCheck(state, color) {
     || isSquareAttacked(state, kingSquare, color === 'w' ? 'b' : 'w');
 }
 
+function addPawnMoves(state, moves, from, piece, color, row, column) {
+  const direction = color === 'w' ? -1 : 1;
+  const startRow = color === 'w' ? 6 : 1;
+  const nextRow = row + direction;
+
+  if (!inside(nextRow, column)) return;
+
+  const forward = nextRow * 8 + column;
+  if (state.board[forward] === ' ') {
+    addMove(moves, from, forward, piece);
+
+    const doubleRow = row + 2 * direction;
+    const doubleForward = doubleRow * 8 + column;
+    if (row === startRow && state.board[doubleForward] === ' ') {
+      moves.push({ from, to: doubleForward });
+    }
+  }
+
+  for (const captureColumn of [column - 1, column + 1]) {
+    if (!inside(nextRow, captureColumn)) continue;
+    const target = nextRow * 8 + captureColumn;
+    if (
+      colorOf(state.board[target]) === (color === 'w' ? 'b' : 'w')
+      || target === state.enPassant
+    ) {
+      addMove(moves, from, target, piece, {
+        enPassant: target === state.enPassant,
+      });
+    }
+  }
+}
+
+function addCastlingMoves(state, moves, from, color) {
+  if (kingInCheck(state, color)) return;
+
+  const rights = color === 'w' ? ['K', 'Q'] : ['k', 'q'];
+  const home = color === 'w' ? 60 : 4;
+  const enemy = color === 'w' ? 'b' : 'w';
+
+  if (
+    state.castling.includes(rights[0])
+    && state.board[home + 1] === ' '
+    && state.board[home + 2] === ' '
+    && !isSquareAttacked(state, home + 1, enemy)
+    && !isSquareAttacked(state, home + 2, enemy)
+  ) {
+    moves.push({ from, to: home + 2, castle: 'king' });
+  }
+
+  if (
+    state.castling.includes(rights[1])
+    && state.board[home - 1] === ' '
+    && state.board[home - 2] === ' '
+    && state.board[home - 3] === ' '
+    && !isSquareAttacked(state, home - 1, enemy)
+    && !isSquareAttacked(state, home - 2, enemy)
+  ) {
+    moves.push({ from, to: home - 2, castle: 'queen' });
+  }
+}
+
+function addJumpMoves(state, moves, from, piece, color, row, column) {
+  const kind = piece.toLowerCase();
+  const offsets = kind === 'n' ? knightOffsets : kingOffsets;
+
+  for (const offset of offsets) {
+    const to = from + offset;
+    if (to < 0 || to >= 64) continue;
+    const toRow = Math.floor(to / 8);
+    const toColumn = to % 8;
+    if (Math.abs(toRow - row) > 2 || Math.abs(toColumn - column) > 2) continue;
+    const targetColor = colorOf(state.board[to]);
+    if (targetColor && targetColor === color) continue;
+    if (state.board[to]?.toLowerCase() === 'k') continue;
+    moves.push({ from, to });
+  }
+
+  if (kind === 'k') addCastlingMoves(state, moves, from, color);
+}
+
+function addSlidingMoves(state, moves, from, color, kind) {
+  const directions = kind === 'b'
+    ? bishopDirections
+    : kind === 'r'
+      ? rookDirections
+      : [...bishopDirections, ...rookDirections];
+
+  for (const direction of directions) {
+    let to = from + direction;
+    while (to >= 0 && to < 64) {
+      const previous = to - direction;
+      if (
+        Math.abs(Math.floor(to / 8) - Math.floor(previous / 8)) > 1
+        || Math.abs((to % 8) - (previous % 8)) > 1
+      ) {
+        break;
+      }
+      const targetColor = colorOf(state.board[to]);
+      if (targetColor === color) break;
+      if (state.board[to]?.toLowerCase() === 'k') break;
+      moves.push({ from, to });
+      if (targetColor) break;
+      to += direction;
+    }
+  }
+}
+
 function pseudoLegalMoves(state, color) {
   const moves = [];
 
@@ -182,105 +289,16 @@ function pseudoLegalMoves(state, color) {
     const kind = piece.toLowerCase();
 
     if (kind === 'p') {
-      const direction = color === 'w' ? -1 : 1;
-      const startRow = color === 'w' ? 6 : 1;
-      const nextRow = row + direction;
-
-      if (inside(nextRow, column)) {
-        const forward = nextRow * 8 + column;
-        if (state.board[forward] === ' ') {
-          addMove(moves, from, forward, piece);
-
-          const doubleRow = row + 2 * direction;
-          const doubleForward = doubleRow * 8 + column;
-          if (row === startRow && state.board[doubleForward] === ' ') {
-            moves.push({ from, to: doubleForward });
-          }
-        }
-
-        for (const captureColumn of [column - 1, column + 1]) {
-          if (!inside(nextRow, captureColumn)) continue;
-          const target = nextRow * 8 + captureColumn;
-          if (
-            colorOf(state.board[target]) === (color === 'w' ? 'b' : 'w')
-            || target === state.enPassant
-          ) {
-            addMove(moves, from, target, piece, {
-              enPassant: target === state.enPassant,
-            });
-          }
-        }
-      }
+      addPawnMoves(state, moves, from, piece, color, row, column);
       continue;
     }
 
     if (kind === 'n' || kind === 'k') {
-      const offsets = kind === 'n' ? knightOffsets : kingOffsets;
-      for (const offset of offsets) {
-        const to = from + offset;
-        if (to < 0 || to >= 64) continue;
-        const toRow = Math.floor(to / 8);
-        const toColumn = to % 8;
-        if (Math.abs(toRow - row) > 2 || Math.abs(toColumn - column) > 2) continue;
-        const targetColor = colorOf(state.board[to]);
-        if (targetColor && targetColor === color) continue;
-        if (state.board[to]?.toLowerCase() === 'k') continue;
-        moves.push({ from, to });
-      }
-
-      if (kind === 'k' && !kingInCheck(state, color)) {
-        const rights = color === 'w' ? ['K', 'Q'] : ['k', 'q'];
-        const home = color === 'w' ? 60 : 4;
-        const enemy = color === 'w' ? 'b' : 'w';
-
-        if (
-          state.castling.includes(rights[0])
-          && state.board[home + 1] === ' '
-          && state.board[home + 2] === ' '
-          && !isSquareAttacked(state, home + 1, enemy)
-          && !isSquareAttacked(state, home + 2, enemy)
-        ) {
-          moves.push({ from, to: home + 2, castle: 'king' });
-        }
-
-        if (
-          state.castling.includes(rights[1])
-          && state.board[home - 1] === ' '
-          && state.board[home - 2] === ' '
-          && state.board[home - 3] === ' '
-          && !isSquareAttacked(state, home - 1, enemy)
-          && !isSquareAttacked(state, home - 2, enemy)
-        ) {
-          moves.push({ from, to: home - 2, castle: 'queen' });
-        }
-      }
+      addJumpMoves(state, moves, from, piece, color, row, column);
       continue;
     }
 
-    const directions = kind === 'b'
-      ? bishopDirections
-      : kind === 'r'
-        ? rookDirections
-        : [...bishopDirections, ...rookDirections];
-
-    for (const direction of directions) {
-      let to = from + direction;
-      while (to >= 0 && to < 64) {
-        const previous = to - direction;
-        if (
-          Math.abs(Math.floor(to / 8) - Math.floor(previous / 8)) > 1
-          || Math.abs((to % 8) - (previous % 8)) > 1
-        ) {
-          break;
-        }
-        const targetColor = colorOf(state.board[to]);
-        if (targetColor === color) break;
-        if (state.board[to]?.toLowerCase() === 'k') break;
-        moves.push({ from, to });
-        if (targetColor) break;
-        to += direction;
-      }
-    }
+    addSlidingMoves(state, moves, from, color, kind);
   }
 
   return moves;
@@ -380,7 +398,7 @@ function moveText(move) {
   return `${squareName(move.from)}${squareName(move.to)}${move.promotion || ''}`;
 }
 
-function gameMessage(game, heading = '') {
+export function gameMessage(game, heading = '') {
   const state = game.state;
   const moves = legalMoves(state);
   let turnText = state.turn === 'w' ? 'Your turn (White).' : 'Computer is thinking...';
