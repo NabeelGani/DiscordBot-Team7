@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { InteractionResponseFlags, InteractionResponseType } from 'discord-interactions';
+import { ALL_COMMANDS } from '../modular-architecture/commands.js';
+import { handleComponent as dispatchComponent } from '../modular-architecture/component-handler.js';
 
 import {
   MAFIA_ACTION_PREFIX,
@@ -266,4 +269,142 @@ test('afterResponse skips Discord when there is no channel', async () => {
   const game = fourPlayerSetup();
   const result = click(MAFIA_TARGET_PREFIX, game.gameId, game.mafia, [game.villager]);
   await result.afterResponse();
+});
+
+function routedInteraction(gameId, userId, values = []) {
+  return {
+    body: {
+      id: gameId,
+      member: { user: { id: userId, username: userId } },
+      data: { values },
+    },
+  };
+}
+
+async function routedClick(customId, req) {
+  let response;
+  await dispatchComponent({
+    ...req,
+    body: { ...req.body, data: { ...req.body.data, custom_id: customId } },
+  }, {
+    send(value) {
+      response = value;
+      return value;
+    },
+  });
+  return response;
+}
+
+async function routedNightAction(gameId, userId, targetId) {
+  const menu = await routedClick(
+    `${MAFIA_ACTION_PREFIX}${gameId}`,
+    routedInteraction(gameId, userId),
+  );
+  assert.equal(menu.data.flags, InteractionResponseFlags.EPHEMERAL);
+  return routedClick(
+    `${MAFIA_TARGET_PREFIX}${gameId}`,
+    routedInteraction(gameId, userId, [targetId]),
+  );
+}
+
+async function routedVote(gameId, userId, targetId) {
+  const menu = await routedClick(
+    `${MAFIA_VOTE_PREFIX}${gameId}`,
+    routedInteraction(gameId, userId),
+  );
+  assert.equal(menu.data.flags, InteractionResponseFlags.EPHEMERAL);
+  return routedClick(
+    `${MAFIA_VOTE_TARGET_PREFIX}${gameId}`,
+    routedInteraction(gameId, userId, [targetId]),
+  );
+}
+
+test('registered mafia command completes a full multiplayer game through the component router', async () => {
+  assert.ok(ALL_COMMANDS.some((registeredCommand) => registeredCommand.name === 'mafia'));
+  assert.equal(command.name, 'mafia');
+
+  const gameId = 'mafia-full-game-test';
+  const players = ['host', 'player-two', 'player-three', 'player-four'];
+  const lobby = handleCommand(routedInteraction(gameId, players[0]));
+  assert.equal(lobby.type, InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE);
+  assert.match(lobby.data.content, /At least 4 players/);
+
+  const earlyStart = await routedClick(
+    `${MAFIA_START_PREFIX}${gameId}`,
+    routedInteraction(gameId, players[0]),
+  );
+  assert.match(earlyStart.data.content, /At least 4 players are required/);
+
+  for (const playerId of players.slice(1)) {
+    const joined = await routedClick(
+      `${MAFIA_JOIN_PREFIX}${gameId}`,
+      routedInteraction(gameId, playerId),
+    );
+    assert.equal(joined.type, InteractionResponseType.UPDATE_MESSAGE);
+  }
+
+  const started = await routedClick(
+    `${MAFIA_START_PREFIX}${gameId}`,
+    routedInteraction(gameId, players[0]),
+  );
+  assert.match(started.data.content, /Night 1/);
+
+  const roleEntries = await Promise.all(players.map(async (playerId) => [
+    playerId,
+    (await routedClick(
+      `${MAFIA_ROLE_PREFIX}${gameId}`,
+      routedInteraction(gameId, playerId),
+    )).data.content.match(/\*\*(.+?)\*\*/)?.[1],
+  ]));
+  const roles = new Map(roleEntries);
+  assert.deepEqual([...roles.values()].sort(), ['Detective', 'Doctor', 'Mafia', 'Villager']);
+
+  const mafiaId = players.find((playerId) => roles.get(playerId) === 'Mafia');
+  const doctorId = players.find((playerId) => roles.get(playerId) === 'Doctor');
+  const detectiveId = players.find((playerId) => roles.get(playerId) === 'Detective');
+  const townTarget = players.find((playerId) => roles.get(playerId) === 'Villager');
+
+  await routedNightAction(gameId, mafiaId, townTarget);
+  await routedNightAction(gameId, doctorId, townTarget);
+  const investigation = await routedNightAction(gameId, detectiveId, mafiaId);
+  assert.match(investigation.data.content, /is \*\*Mafia\*\*/);
+
+  const changedNightChoice = await routedNightAction(
+    gameId,
+    detectiveId,
+    townTarget,
+  );
+  assert.match(changedNightChoice.data.content, /already locked|cannot change/i);
+
+  const day = await routedClick(
+    `${MAFIA_RESOLVE_PREFIX}${gameId}`,
+    routedInteraction(gameId, players[0]),
+  );
+  assert.equal(day.type, InteractionResponseType.UPDATE_MESSAGE);
+  assert.match(day.data.content, /Day 1/);
+  assert.match(day.data.content, /No one was eliminated/);
+
+  for (const playerId of players) {
+    const vote = await routedVote(
+      gameId,
+      playerId,
+      playerId === mafiaId ? townTarget : mafiaId,
+    );
+    assert.match(vote.data.content, /Choice locked.*vote/i);
+  }
+
+  const changedVote = await routedVote(
+    gameId,
+    players[0],
+    players[0] === mafiaId ? townTarget : mafiaId,
+  );
+  assert.match(changedVote.data.content, /already locked|cannot change/i);
+
+  const result = await routedClick(
+    `${MAFIA_RESOLVE_VOTE_PREFIX}${gameId}`,
+    routedInteraction(gameId, players[0]),
+  );
+  assert.equal(result.type, InteractionResponseType.UPDATE_MESSAGE, result.data.content);
+  assert.match(result.data.content, /Town wins/);
+  assert.match(result.data.content, /role was \*\*Mafia\*\*/);
 });
