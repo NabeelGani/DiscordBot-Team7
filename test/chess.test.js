@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { InteractionResponseFlags, InteractionResponseType } from 'discord-interactions';
 import { ALL_COMMANDS } from '../modular-architecture/commands.js';
-import { command, gameMessage, handleCommand } from './chess.js';
+import { command, gameMessage, handleCommand } from '../commands/chess.js';
 
 function commandRequest(move, userId = 'chess-test-user') {
   return {
