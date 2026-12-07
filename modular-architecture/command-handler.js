@@ -1,8 +1,8 @@
 
 import { command as challenge, handleCommand as handleChallenge } from '../commands/challenge.js';
 import { command as test, handleCommand as handleTest } from '../commands/test.js';
-import { command as testButton, handleCommand as handleTestButton } from '../commands/test-button.js';
-import { command as testModal, handleCommand as handleTestModal } from '../commands/test-modal.js';
+import { command as testButton, handleCommand as handleTestButton } from '../test/test-button.js';
+import { command as testModal, handleCommand as handleTestModal } from '../test/test-modal.js';
 import { command as testSelect, handleCommand as handleTestSelect } from '../commands/test-select.js';
 import { command as nabeel, handleCommand as handleNabeel } from '../commands/nabeel.js';
 import { command as lekhana, handleCommand as handleLekhana } from '../commands/lekhana.js';

@@ -8,7 +8,7 @@ import {
   handleModalSubmit,
   formatAndSend,
   FORMAT_MODAL_ID,
-} from './format.js';
+} from '../commands/format.js';
 import { formatNotes, sendResult } from '../modular-architecture/format-notes.js';
 
 const fakeSubmitRequest = (notes = 'messy notes') => ({

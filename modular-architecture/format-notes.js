@@ -24,24 +24,30 @@ export async function formatNotes(notes, client = getClient()) {
 }
 
 // Edit the "thinking..." message, then post any overflow (Discord caps messages at 2000 chars)
-export async function sendResult(applicationId, token, text) {
-  const base = `https://discord.com/api/v10/webhooks/${applicationId}/${token}`;
-  const chunks = text.match(/[\s\S]{1,1900}/g) ?? ['(empty)'];
-  const headers = { 'Content-Type': 'application/json' };
-
-  const first = await fetch(`${base}/messages/@original`, {
-    method: 'PATCH',
-    headers,
-    body: JSON.stringify({ content: chunks[0] }),
+const sendJson = (url, method, content) =>
+  fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content }),
   });
 
-  console.log('Discord edit status:', first.status);
-  if (!first.ok) {
-    console.error('Discord edit failed:', first.status, await first.text());
-  }
+async function logIfFailed(res, label) {
+  if (!res.ok) console.error(`${label} failed:`, res.status, await res.text());
+}
 
-  for (const chunk of chunks.slice(1)) {
-    const more = await fetch(base, { method: 'POST', headers, body: JSON.stringify({ content: chunk }) });
-    if (!more.ok) console.error('Discord follow-up failed:', more.status, await more.text());
+// Discord caps at 2000 chars, so split into 1900-char pieces
+function splitIntoChunks(text) {
+  return text.match(/[\s\S]{1,1900}/g) ?? ['(empty)'];
+}
+
+// Edit the "thinking..." message, then post overflow
+export async function sendResult(applicationId, token, text) {
+  const base = `https://discord.com/api/v10/webhooks/${applicationId}/${token}`;
+  const [first, ...rest] = splitIntoChunks(text);
+
+  await logIfFailed(await sendJson(`${base}/messages/@original`, 'PATCH', first), 'Discord edit');
+
+  for (const chunk of rest) {
+    await logIfFailed(await sendJson(base, 'POST', chunk), 'Discord follow-up');
   }
 }
