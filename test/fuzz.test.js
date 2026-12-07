@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
+import { gameMessage } from '../commands/chess.js';
 import {
   InteractionResponseFlags,
   InteractionResponseType,
@@ -497,4 +498,39 @@ test('fuzz: water never starts reminders without a channel or a user', () => {
     const result = handleModalSubmit(modalReq(String(minutes), { channel_id: undefined }));
     assert.equal(result.data.content, intervalError);
   }));
+});
+
+// ---------- chess.js ----------
+const chessPiece = fc.constantFrom('Q', 'R', 'B', 'N', 'P', 'q', 'r', 'b', 'n', 'p');
+const chessPosition = fc.record({
+  whiteKing: fc.integer({ min: 0, max: 63 }),
+  blackKing: fc.integer({ min: 0, max: 62 }),
+  turn: fc.constantFrom('w', 'b'),
+  otherPieces: fc.array(
+    fc.tuple(fc.integer({ min: 0, max: 63 }), chessPiece),
+    { maxLength: 12 },
+  ),
+});
+
+test('fuzz: chess message generation handles sparse positions consistently', () => {
+  fc.assert(fc.property(chessPosition, ({ whiteKing, blackKing, turn, otherPieces }) => {
+    const board = Array(64).fill(' ');
+    for (const [square, piece] of otherPieces) board[square] = piece;
+    board[whiteKing] = 'K';
+    const blackKingSquare = blackKing >= whiteKing ? blackKing + 1 : blackKing;
+    board[blackKingSquare] = 'k';
+
+    const message = gameMessage({
+      state: { board, turn, castling: '', enPassant: null },
+      lastMove: null,
+    });
+
+    const hasMovePrompt = message.includes('Move with');
+    const hasTerminalResult = /Checkmate|Draw by stalemate/.test(message);
+    const boardRows = message.split('\n').filter((line) => /^[1-8] \|/.test(line));
+
+    assert.equal(typeof message, 'string');
+    assert.equal(hasMovePrompt, !hasTerminalResult);
+    assert.equal(boardRows.length, 8);
+  }), { numRuns: 100 });
 });
