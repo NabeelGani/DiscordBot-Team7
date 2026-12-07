@@ -14,7 +14,9 @@
     "dev": "nodemon modular-architecture/app.js",
     "test": "node --test",
     "test:coverage": "node --test --experimental-test-coverage",
-    "test:fuzz": "node --test test/fuzz.test.js"
+    "test:fuzz": "node --test test/fuzz.test.js",
+    "test:fuzz:marta": "node --test test/martafuzz.test.js"
+    
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

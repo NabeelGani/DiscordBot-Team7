@@ -38,6 +38,7 @@ export function handleCommand(req) {
 }
 
 // Runs in the background after the reply is sent
+// sprint 4 change: If Discord is down, don't crash the bot: log the problem and move on. Added try, catch
 export async function formatAndSend(
   notes,
   applicationId,
@@ -48,7 +49,11 @@ export async function formatAndSend(
     await send(applicationId, token, await format(notes));
   } catch (err) {
     console.error(err);
-    await send(applicationId, token, 'Sorry, something went wrong formatting those notes.');
+    try {
+      await send(applicationId, token, 'Sorry, something went wrong formatting those notes.');
+    } catch (sendErr) {
+      console.error('Could not tell Discord about the failure:', sendErr);
+    }
   }
 }
 
