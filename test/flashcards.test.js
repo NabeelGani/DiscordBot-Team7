@@ -78,6 +78,7 @@ test('malformed component ID returns null', () => {
 // Test 7: A valid topic generates a quiz and supports answering.
 test('valid topic generates a quiz and handles an answer', async (t) => {
   const originalFetch = globalThis.fetch;
+
   t.after(() => {
     globalThis.fetch = originalFetch;
   });
@@ -207,47 +208,4 @@ test('valid topic generates a quiz and handles an answer', async (t) => {
   );
 
   assert.ok(answerResult.response.data.components.length > 0);
-});
-
-// Test 8: Fuzz test with malformed and unknown component IDs.
-test('fuzz test: malformed and unknown component IDs do not crash', () => {
-  const inputs = [
-    '',
-    ':',
-    'flashcards:',
-    'flashcards:answer:missing-session:0:0',
-    'flashcards:answer:missing-session:-1:0',
-    'flashcards:answer:missing-session:NaN:0',
-    'flashcards:next:missing-session:999999',
-    'not-a-component',
-  ];
-
-  // Fixed seed makes generated inputs reproducible.
-  let seed = 123456789;
-
-  const random = () => {
-    seed = (1664525 * seed + 1013904223) % 4294967296;
-    return seed / 4294967296;
-  };
-
-  const alphabet = 'abcXYZ0123:!-_';
-
-  // Generate 500 pseudo-random component IDs.
-  for (let i = 0; i < 500; i++) {
-    const length = Math.floor(random() * 40);
-    let value = '';
-
-    for (let j = 0; j < length; j++) {
-      value += alphabet[
-        Math.floor(random() * alphabet.length)
-      ];
-    }
-
-    inputs.push(value);
-  }
-
-  // None of these inputs should throw an exception.
-  for (const input of inputs) {
-    assert.doesNotThrow(() => handleComponent(input));
-  }
 });

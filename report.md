@@ -1,6 +1,8 @@
 
 # Group 7 STRIDE Security Analysis
 
+![Threat tree](ThreatTree3.jpg)
+
 ## Spoofing (Pretending to Be Someone Else)
 
 | Threat | Mitigation |

@@ -199,7 +199,71 @@ async function getTopicFacts(topic) {
     );
 }
 
-// Create fill-in-the-blank questions and multiple-choice answers.
+
+function collectWordPool(sentences, isCandidate) {
+  const wordPool = [];
+  const seenWords = new Set();
+
+  for (const sentence of sentences) {
+    const words =
+      sentence.match(/\b[A-Za-z][A-Za-z'-]{4,}\b/g) ?? [];
+
+    for (const word of words) {
+      const lower = word.toLowerCase();
+
+      if (isCandidate(word) && !seenWords.has(lower)) {
+        seenWords.add(lower);
+        wordPool.push(word);
+      }
+    }
+  }
+
+  return wordPool;
+}
+
+function findBestCandidate(sentence, isCandidate, usedAnswers) {
+  const matches = [...sentence.matchAll(/\b[A-Za-z][A-Za-z'-]{4,}\b/g)];
+
+  const candidates = matches
+    .filter((match) => {
+      const lower = match[0].toLowerCase();
+
+      return isCandidate(match[0]) && !usedAnswers.has(lower);
+    })
+    .sort((a, b) => {
+      const score = (match) =>
+        match[0].length + (/^[A-Z]/.test(match[0]) ? 3 : 0);
+
+      return score(b) - score(a);
+    });
+
+  return candidates[0];
+}
+
+function buildCard(sentence, chosen, wordPool) {
+  if (!chosen) return null;
+
+  const answer = chosen[0];
+  const question =
+    sentence.slice(0, chosen.index) +
+    '________' +
+    sentence.slice(chosen.index + answer.length);
+
+  const distractors = shuffle(
+    wordPool.filter(
+      (word) => word.toLowerCase() !== answer.toLowerCase()
+    )
+  ).slice(0, 3);
+
+  if (distractors.length < 3) return null;
+
+  return {
+    question,
+    answer,
+    options: shuffle([answer, ...distractors]),
+  };
+}
+
 function generateCards(topic, sentences) {
   const stopWords = new Set([
     'about', 'after', 'again', 'also', 'among', 'another', 'because',
@@ -227,69 +291,27 @@ function generateCards(topic, sentences) {
     );
   };
 
-  const wordPool = [];
-  const seenWords = new Set();
-
-  for (const sentence of sentences) {
-    const words =
-      sentence.match(/\b[A-Za-z][A-Za-z'-]{4,}\b/g) ?? [];
-
-    for (const word of words) {
-      const lower = word.toLowerCase();
-
-      if (isCandidate(word) && !seenWords.has(lower)) {
-        seenWords.add(lower);
-        wordPool.push(word);
-      }
-    }
-  }
-
+  const wordPool = collectWordPool(sentences, isCandidate);
   const cards = [];
   const usedAnswers = new Set();
 
   for (const sentence of sentences) {
     if (cards.length === 5) break;
 
-    const matches = [...sentence.matchAll(/\b[A-Za-z][A-Za-z'-]{4,}\b/g)];
-
-    const candidates = matches
-      .filter((match) => {
-        const lower = match[0].toLowerCase();
-
-        return isCandidate(match[0]) && !usedAnswers.has(lower);
-      })
-      .sort((a, b) => {
-        const score = (match) =>
-          match[0].length + (/^[A-Z]/.test(match[0]) ? 3 : 0);
-
-        return score(b) - score(a);
-      });
-
-    const chosen = candidates[0];
+    const chosen = findBestCandidate(
+      sentence,
+      isCandidate,
+      usedAnswers
+    );
 
     if (!chosen) continue;
 
-    const answer = chosen[0];
-    const question =
-      sentence.slice(0, chosen.index) +
-      '________' +
-      sentence.slice(chosen.index + answer.length);
+    const card = buildCard(sentence, chosen, wordPool);
 
-    const distractors = shuffle(
-      wordPool.filter(
-        (word) => word.toLowerCase() !== answer.toLowerCase()
-      )
-    ).slice(0, 3);
+    if (!card) continue;
 
-    if (distractors.length < 3) continue;
-
-    cards.push({
-      question,
-      answer,
-      options: shuffle([answer, ...distractors]),
-    });
-
-    usedAnswers.add(answer.toLowerCase());
+    cards.push(card);
+    usedAnswers.add(card.answer.toLowerCase());
   }
 
   if (cards.length < 3) {
