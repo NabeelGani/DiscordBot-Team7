@@ -21,6 +21,8 @@ import {
   handleComponent,
 } from '../commands/mafia.js';
 import { handleCommand as handleBaby } from '../commands/baby.js';
+import { handleComponent as handleFlashcardsComponent,
+} from '../commands/flashcards.js';
 import { handleCommand as handleElsa } from '../commands/elsa.js';
 import {
   ROULETTE_BUTTON_PREFIX,
@@ -442,6 +444,45 @@ test('fuzz: water handles any text or decimal input without crashing', () => {
     assert.ok(isStarted(result) || result.type === InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE);
   }));
 });
+
+test('fuzz: Flashcards handles malformed and unknown component IDs without crashing',
+  () => {
+    const inputs = [
+      '',
+      ':',
+      'flashcards:',
+      'flashcards:answer:missing-session:0:0',
+      'flashcards:answer:missing-session:-1:0',
+      'flashcards:answer:missing-session:NaN:0',
+      'flashcards:next:missing-session:999999',
+      'not-a-component',
+    ];
+
+    let seed = 123456789;
+
+    const random = () => {
+      seed = (1664525 * seed + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+
+    const alphabet = 'abcXYZ0123:!-_';
+
+    for (let i = 0; i < 500; i++) {
+      const length = Math.floor(random() * 40);
+      let value = '';
+
+      for (let j = 0; j < length; j++) {
+        value += alphabet[Math.floor(random() * alphabet.length)];
+      }
+
+      inputs.push(value);
+    }
+
+    for (const input of inputs) {
+      assert.doesNotThrow(() => handleFlashcardsComponent(input));
+    }
+  }
+);
 
 test('fuzz: water never starts reminders without a channel or a user', () => {
   fc.assert(fc.property(fc.integer({ min: 1, max: 1440 }), (minutes) => {
