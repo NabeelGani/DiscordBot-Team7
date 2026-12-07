@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
-import { gameMessage } from '../commands/chess.js';
+import { gameMessage, handleCommand as handleChessCommand } from '../commands/chess.js';
 import {
   InteractionResponseFlags,
   InteractionResponseType,
@@ -506,14 +506,20 @@ const chessPosition = fc.record({
   whiteKing: fc.integer({ min: 0, max: 63 }),
   blackKing: fc.integer({ min: 0, max: 62 }),
   turn: fc.constantFrom('w', 'b'),
+  castling: fc.constantFrom('', 'K', 'Q', 'KQ', 'k', 'q', 'kq', 'KQkq'),
+  enPassant: fc.oneof(
+    fc.constant(null),
+    fc.integer({ min: 16, max: 23 }),
+    fc.integer({ min: 40, max: 47 }),
+  ),
   otherPieces: fc.array(
     fc.tuple(fc.integer({ min: 0, max: 63 }), chessPiece),
     { maxLength: 12 },
   ),
 });
 
-test('fuzz: chess message generation handles sparse positions consistently', () => {
-  fc.assert(fc.property(chessPosition, ({ whiteKing, blackKing, turn, otherPieces }) => {
+test('fuzz: chess message generation handles sparse positions and special-rule state', () => {
+  fc.assert(fc.property(chessPosition, ({ whiteKing, blackKing, turn, castling, enPassant, otherPieces }) => {
     const board = Array(64).fill(' ');
     for (const [square, piece] of otherPieces) board[square] = piece;
     board[whiteKing] = 'K';
@@ -521,7 +527,7 @@ test('fuzz: chess message generation handles sparse positions consistently', () 
     board[blackKingSquare] = 'k';
 
     const message = gameMessage({
-      state: { board, turn, castling: '', enPassant: null },
+      state: { board, turn, castling, enPassant },
       lastMove: null,
     });
 
@@ -532,5 +538,35 @@ test('fuzz: chess message generation handles sparse positions consistently', () 
     assert.equal(typeof message, 'string');
     assert.equal(hasMovePrompt, !hasTerminalResult);
     assert.equal(boardRows.length, 8);
+  }), { numRuns: 100 });
+});
+
+let chessInputCounter = 0;
+const chessMoveInput = fc.oneof(
+  fc.string({ maxLength: 16 }),
+  fc.constantFrom('e2e4', 'e2-e4', 'e2 e4', 'e7e8q', 'e7e8n', 'resign', 'E2E4'),
+);
+
+test('fuzz: chess move input always returns a valid interaction response', () => {
+  fc.assert(fc.property(chessMoveInput, (move) => {
+    chessInputCounter += 1;
+    const userId = `fuzz-chess-user-${chessInputCounter}`;
+    handleChessCommand({
+      body: { member: { user: { id: userId } }, data: { options: [] } },
+    });
+
+    const response = handleChessCommand({
+      body: {
+        member: { user: { id: userId } },
+        data: { options: [{ name: 'move', value: move }] },
+      },
+    });
+
+    assert.equal(response.type, InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE);
+    assert.equal(typeof response.data.content, 'string');
+    assert.ok(response.data.content.length > 0);
+    if (response.data.flags !== undefined) {
+      assert.ok(response.data.flags & InteractionResponseFlags.EPHEMERAL);
+    }
   }), { numRuns: 100 });
 });
