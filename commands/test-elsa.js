@@ -4,7 +4,7 @@ import {
   InteractionResponseType,
   MessageComponentTypes,
 } from 'discord-interactions';
-import { command, handleCommand } from '../commands/elsa.js';
+import { command, handleCommand } from './elsa.js';
 import { ALL_COMMANDS } from '../modular-architecture/commands.js';
 import { handleCommand as dispatch } from '../modular-architecture/command-handler.js';
 

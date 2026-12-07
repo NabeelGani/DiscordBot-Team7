@@ -12,7 +12,8 @@
     "start": "node modular-architecture/app.js",
     "register": "node modular-architecture/register-commands.js",
     "dev": "nodemon modular-architecture/app.js",
-    "test": "node --test"
+    "test": "node --test",
+    "test:coverage": "node --test --experimental-test-coverage"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

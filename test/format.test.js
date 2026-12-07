@@ -89,6 +89,16 @@ describe('formatNotes', () => {
     assert.equal(request.messages[0].role, 'user');
     assert.equal(request.messages[0].content, 'team mtg launch dec 5');
   });
+  // sprint4
+  // when formatNotes isn't given a Claude client, it creates one itself. The "client" is formatNotes interaction with Claude
+  test('creates its own client when none is passed in', async () => {
+    // Block real network calls so this never reaches the Claude API
+    process.env.ANTHROPIC_API_KEY ??= 'test-key';
+    mock.method(globalThis, 'fetch', async () => {
+      throw new Error('network blocked in tests');
+    });
+    await assert.rejects(formatNotes('hello'));
+  });
 });
 
 describe('sendResult', () => {
@@ -144,5 +154,22 @@ describe('sendResult', () => {
 
     await sendResult('APP', 'TOK', 'hello');
     assert.equal(errorLog.mock.calls.length, 1);
+  });
+
+  // sprint4
+  // checks that when Discord rejects the follow-up messages of a long reply, the bot logs error for each one instead of crashing.
+  test('logs an error for each follow-up message Discord rejects', async () => {
+    const errorLog = mock.method(console, 'error', () => {});
+    let calls = 0;
+    fetchMock.mock.mockImplementation(async () => {
+      calls += 1;
+      return calls === 1
+        ? { ok: true, status: 200, text: async () => '' }
+        : { ok: false, status: 429, text: async () => 'Rate limited' };
+    });
+
+    await sendResult('APP', 'TOK', 'a'.repeat(4000)); // 3 pieces: 1 edit + 2 follow-ups
+    assert.equal(errorLog.mock.calls.length, 2);
+    assert.equal(errorLog.mock.calls[0].arguments[0], 'Discord follow-up failed:');
   });
 });

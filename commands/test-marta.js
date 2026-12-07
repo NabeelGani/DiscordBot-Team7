@@ -4,7 +4,7 @@ import {
   InteractionResponseType,
   MessageComponentTypes,
 } from 'discord-interactions';
-import { command, handleCommand, getShoppingCombo, SHOPPING_EMOJIS } from '../commands/marta.js';
+import { command, handleCommand, getShoppingCombo, SHOPPING_EMOJIS } from './marta.js';
 import { handleCommand as dispatch } from '../modular-architecture/command-handler.js';
 
 test('command definition is valid for Discord', () => {
