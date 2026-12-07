@@ -35,9 +35,10 @@ async function logIfFailed(res, label) {
   if (!res.ok) console.error(`${label} failed:`, res.status, await res.text());
 }
 
-// Discord caps at 2000 chars, so split into 1900-char pieces
+// Discord caps at 2000 chars, so split into 1900-char pieces.
+// The (?!...) part stops a cut from landing in the middle of an emoji.
 function splitIntoChunks(text) {
-  return text.match(/[\s\S]{1,1900}/g) ?? ['(empty)'];
+  return text.match(/[\s\S]{1,1900}(?![\uDC00-\uDFFF])/g) ?? ['(empty)'];
 }
 
 // Edit the "thinking..." message, then post overflow
