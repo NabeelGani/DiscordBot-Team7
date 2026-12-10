@@ -144,6 +144,7 @@ https://<your-public-host>/interactions
 ```
 
 The optional `PORT` environment variable can change the listening port.
+Press `Ctrl+C` in the terminal to stop the server and release the port.
 
 ### 4. Register the slash commands
 
@@ -168,13 +169,6 @@ Install the application in a Discord server with the `bot` and
 `applications.commands` scopes. Then use `/` in the server to see the registered
 commands.
 
-## Screenshots
-
-The following demo shows the bot's Discord interaction flow and command
-response:
-
-![DiscordBot Team 7 getting started demo](assets/getting-started-demo.gif)
-
 ## Testing
 
 Run the complete test suite:
@@ -195,12 +189,11 @@ npm run test:fuzz:marta
 
 | Contributor | Contribution |
 | --- | --- |
-| [Nabeel Gani](https://github.com/NabeelGani) | Project coordination and core bot functionality |
-| Lekhana | Welcome and user-facing command features |
-| Marta | Interactive command features and testing |
-| Elsa | Frog-themed command and related tests |
-| Derick | Joke command and related tests |
-| Team 7 | Games, reminders, flashcards, note formatting, architecture, and test coverage |
+| [Nabeel Gani](https://github.com/NabeelGani) | `/mafia`, `/nabeel`, `/baby`, and `/water` commands |
+| Lekhana | `/flashcards` and `/lekhana` commands |
+| Marta | `/marta` and `/format` (note formatter) commands |
+| Elsa | `/roulette` and `/elsa` commands |
+| Derick | `/derick` and `/chess` commands |
 
 ## License
 
